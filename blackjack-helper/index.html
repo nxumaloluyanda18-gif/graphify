@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blackjack helper</title>
-<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move, calculated for the exact cards with the average result of each option: hit, stand, double, split or surrender, walking through split hands one at a time. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move, calculated for the exact cards with the average result of each option: hit, stand, double, split or surrender, walking through split hands one at a time. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. It suggests a bet size in rands from a daily budget, with the risk explained. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -96,6 +96,20 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
 .rech{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
 .rech h2{margin:0}
 .bet{display:flex;align-items:center;gap:8px;font-weight:600}
+.plan{background:var(--bg2);border-radius:16px;padding:14px;margin-top:16px}
+.plan h2{margin:0}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.pgrid label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:15px;color:var(--dim)}
+.pgrid input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.pgrid select{background:var(--bg)}
+.pbet{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;background:var(--card);color:var(--cink);border-radius:14px;padding:10px 14px}
+.pbet span{display:block;font-size:14px;color:#6b655c}
+.pbet b{font-size:40px;line-height:1.05}
+.pbet button{background:var(--cink);color:var(--card);font-weight:800;padding:0 16px}
+.pinfo{margin:10px 0 0;padding-left:20px;font-size:15px}
+.pinfo li{margin-bottom:4px}
+.pstop{margin-top:10px;border-radius:12px;padding:10px 12px;font-weight:600;background:#fff1c2;color:#16130f;border:1.5px solid #e0b000}
+.pstop.over{background:#ffd9d9;border-color:var(--red)}
 .bet input{width:110px;font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px}
 .chk input{width:22px;height:22px;accent-color:#f2c94c}
@@ -175,9 +189,21 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
   <p class="tips" id="tips" hidden>Playing on this phone? Take a screenshot of the game and tap "Use a screenshot". Playing on a computer? Scan it with the camera, held square to the screen, close enough to fill the photo, and tilted slightly to avoid glare.</p>
   <div id="status"></div>
 
+  <div class="plan">
+    <h2>How much to bet</h2>
+    <div class="pgrid">
+      <label for="budget">Budget for today (R)<input id="budget" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 500"></label>
+      <label for="pstyle">Play style<select id="pstyle"><option value="0.01">Steady (1%)</option><option value="0.02" selected>Balanced (2%)</option><option value="0.05">Risky (5%)</option></select></label>
+      <label for="tmin">Table minimum (R)<input id="tmin" type="number" inputmode="decimal" min="0" step="any" placeholder="optional"></label>
+    </div>
+    <div class="pbet" id="pBet" hidden><div><span>Bet each hand</span><b id="sBet"></b></div><button id="useBet">Use this bet</button></div>
+    <ul class="pinfo" id="pInfo"><li>Enter the most you're willing to lose today, and you'll get a bet size in rands.</li></ul>
+    <div class="pstop" id="pStop" hidden></div>
+  </div>
+
   <div class="rec">
     <div class="rech"><h2>How did it end?</h2>
-      <label class="bet" for="bet">Bet <input id="bet" type="number" inputmode="decimal" min="0" step="any" value="10"></label></div>
+      <label class="bet" for="bet">Bet (R) <input id="bet" type="number" inputmode="decimal" min="0" step="any" value="10"></label></div>
     <label class="chk" for="dbl"><input type="checkbox" id="dbl"> I doubled this hand</label>
     <div class="outs off" id="outs">
       <button data-o="win" class="o win">Won</button>
@@ -238,7 +264,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
 <div class="band">
   <div class="fine">
     <p>Basic strategy brings the house edge down to about 0.5%, but you still lose money over time. Computer-dealt games reshuffle after every hand, so card counting doesn't help.</p>
-    <p>Many online casinos ban assistance tools in their terms. Set limits and play only what you can afford to lose.</p>
+    <p>Many online casinos ban assistance tools in their terms. Set limits and play only what you can afford to lose. If gambling stops being fun, the National Responsible Gambling Programme helpline is free and confidential: 0800 006 008.</p>
   </div>
 </div>
 
@@ -483,8 +509,8 @@ function verdict2(){
     r={act:opts[0]};
     if(r.act==='D'||r.act==='R'){const rest=opts.filter(a=>a!=='D'&&a!=='R');r.alt=rest[0]}
     const bet=parseFloat($('bet').value)||10,mx=Math.max(...opts.map(a=>Math.abs(ev[a])),0.01);
-    const money=x=>{const v=x*bet;return (v>=0.005?'+':v<=-0.005?'−':'')+Math.abs(v).toFixed(2)};
-    $('evs').innerHTML=`<div class="evh">Average result per ${esc(String(bet))} bet</div>`+opts.map((a,i)=>{const x=ev[a],wd=Math.abs(x)/mx*50;
+    const money=x=>{const v=x*bet;return (v>=0.005?'+':v<=-0.005?'−':'')+'R'+Math.abs(v).toFixed(2)};
+    $('evs').innerHTML=`<div class="evh">Average result per R${esc(String(bet))} bet</div>`+opts.map((a,i)=>{const x=ev[a],wd=Math.abs(x)/mx*50;
       return `<div class="ev${i?'':' top'}"><span>${NAMES[a]}</span><span class="bar"><i style="${x>=0?'left':'right'}:50%;width:${wd.toFixed(1)}%;background:${x>=0?'#0b7a4b':'#c8102e'}"></i></span><span class="n">${money(x)}</span></div>`}).join('');
     const gap=opts.length>1?ev[opts[0]]-ev[opts[1]]:1;
     if(gap<0.01)notes.push(`Close call: ${NAMES[opts[0]].toLowerCase()} and ${NAMES[opts[1]].toLowerCase()} are almost equal, so either is fine.`);
@@ -559,7 +585,7 @@ $('undoBtn').onclick=()=>{st.edit=null;st.warn='';if(st.y.length)st.y.pop();else
 const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur',rBJ:'bj',rPeek:'peek'};
 for(const [id,k] of Object.entries(ruleIds)){
   $(id).value=String(st.rules[k]);
-  $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
+  $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render();plan()};
 }
 
 // Camera scan: phone camera via file input, cards read by Claude, then cross-checked.
@@ -674,7 +700,7 @@ $('rulesShot').onchange=async()=>{
 
 // Results: one private db document per hand (data/users/<id>), or this device only if db is unavailable.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=n=>(n>0?'+':n<0?'−':'')+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:2});
+const fmt=n=>(n>0?'+':n<0?'−':'')+'R'+Math.abs(n).toLocaleString('en-ZA',{maximumFractionDigits:2});
 const OUT={win:'Won',bj:'Blackjack',push:'Push',loss:'Lost',sur:'Surrendered'};
 let hands=[],range='today',store=null,lastId=null,shown=[];
 const note=t=>{$('storeNote').textContent=t};
@@ -729,7 +755,7 @@ function stats(){
   $('fNet').textContent=fmt(net);$('fNet').className=net>0?'pos':net<0?'neg':'';
   $('fHands').textContent=shown.length;$('fWPL').textContent=`${w} · ${p} · ${l}`;
   $('fRate').textContent=w+l?Math.round(100*w/(w+l))+'%':'–';
-  drawSpark();
+  drawSpark();plan();
   const recent=shown.slice(-15).reverse();
   $('hist').innerHTML=recent.length?recent.map(h=>{const n=+h.net||0;
     return `<li><span class="ho">${esc(OUT[h.outcome]||h.outcome)}${h.doubled?' (doubled)':''}</span><span class="hc">${h.cards?esc(h.cards)+' vs '+esc(h.dealer||'?'):'No cards entered'}${h.advice?' · advice: '+esc(h.advice):''}</span><b class="${n>0?'pos':n<0?'neg':''}">${esc(fmt(n))}</b><button data-del="${esc(h.id)}" aria-label="Delete this hand">×</button></li>`}).join('')
@@ -752,6 +778,53 @@ const sparkRO=new ResizeObserver(drawSpark);sparkRO.observe($('spark'));
   if(!s){s=local;note('Saved on this device only.')}
   store=s;$('outs').classList.remove('off');s.sub(a=>{hands=a;stats()});
 })();
+
+// Bet planner: a flat bet sized from today's budget. Bet size can't beat the house edge; it sets the risk.
+const CHIPS=[1,2,5,10,20,25,50,100,200,250,500,1000,2000,2500,5000,10000,20000,50000];
+const SD=1.15; // spread of one hand's result, in bets
+function houseEdge(R){
+  let he=0.0040+({1:-0.0048,2:-0.0019,4:-0.0006,6:0,8:0.0002}[R.decks]||0);
+  if(R.h17)he+=0.0022;if(!R.das)he+=0.0014;if(R.sur)he-=0.0008;if(R.bj<1.5)he+=0.0139;if(R.peek===0)he+=0.0011;
+  return he;
+}
+const Phi=z=>{const t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),q=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q};
+// Chance the running result drops to -B within n hands (drifting random walk, reflection principle).
+function ruin(B,bet,he,n){
+  const mu=-he*bet,s=SD*bet,r=s*Math.sqrt(n);
+  return Math.min(1,Phi((-B-mu*n)/r)+Math.exp(-2*mu*B/(s*s))*Phi((-B+mu*n)/r));
+}
+const R0=n=>'R'+Math.round(n).toLocaleString('en-ZA');
+function todayNet(){const d=new Date().toDateString();return hands.filter(h=>new Date(h.at).toDateString()===d).reduce((a,h)=>a+(+h.net||0),0)}
+let planBet=0;
+function plan(){
+  const B=parseFloat($('budget').value)||0,f=+$('pstyle').value,min=parseFloat($('tmin').value)||0;
+  try{localStorage.setItem('bj-plan',JSON.stringify({b:$('budget').value,f:$('pstyle').value,m:$('tmin').value}))}catch(e){}
+  const info=$('pInfo'),stop=$('pStop');
+  if(B<=0){$('pBet').hidden=true;stop.hidden=true;info.innerHTML="<li>Enter the most you're willing to lose today, and you'll get a bet size in rands.</li>";return}
+  let bet=CHIPS.filter(c=>c<=B*f).pop()||1;
+  if(min&&bet<min)bet=min;
+  planBet=bet;
+  const he=houseEdge(st.rules),n=100,mean=-he*bet*n,sd=SD*bet*Math.sqrt(n),lost=Math.max(0,-todayNet()),left=Math.max(0,B-lost);
+  $('pBet').hidden=false;$('sBet').textContent=R0(bet);
+  const lines=[
+    `That's about ${Math.floor(B/bet)} bets from your ${R0(B)} budget.`,
+    he>0.001?`With these table rules and perfect play the house keeps about ${(he*100).toFixed(1)}% of each bet: over 100 hands that's an average loss of about ${R0(-mean)}.`:'With these table rules and perfect play the game is close to break-even on average.',
+    `Results swing a lot: after 100 hands, about two in three sessions end between −${R0(sd-mean)} and +${R0(Math.max(0,sd+mean))}.`,
+    (r=>`Chance of losing the whole budget within 200 hands: ${r<0.01?'less than 1%':'about '+Math.round(r*100)+'%'}.`)(ruin(B,bet,he,200)),
+    'Keep the same bet win or lose. Raising it to win back losses makes the losses bigger, not smaller.'
+  ];
+  if(min&&min>B*0.05)lines.unshift(`This table's minimum is more than 5% of your budget, so the budget can go fast. A table with a lower minimum is safer.`);
+  info.innerHTML=lines.map(l=>`<li>${esc(l)}</li>`).join('');
+  const net=todayNet();
+  if(lost>=B){stop.hidden=false;stop.className='pstop over';stop.textContent=`You've lost your ${R0(B)} budget for today. Stop here. Don't raise the budget or your bets to win it back.`}
+  else if(net<0){stop.hidden=false;stop.className='pstop';stop.textContent=`Down ${R0(lost)} today, ${R0(left)} of your budget left.${left<bet?' That is less than one bet: stop here.':''}`}
+  else if(net>0){stop.hidden=false;stop.className='pstop';stop.textContent=`Up ${R0(net)} today. This is a good time to think about stopping while you're ahead.`}
+  else stop.hidden=true;
+}
+try{const pl=JSON.parse(localStorage.getItem('bj-plan')||'null');if(pl){$('budget').value=pl.b||'';$('pstyle').value=pl.f||'0.02';$('tmin').value=pl.m||''}}catch(e){}
+for(const id of ['budget','pstyle','tmin'])$(id).addEventListener('input',plan);
+$('pstyle').addEventListener('change',plan);
+$('useBet').onclick=()=>{if(!planBet)return;$('bet').value=planBet;$('bet').onchange();verdict();toast(`Bet set to ${R0(planBet)}.`,true)};
 
 render();
 stats();
