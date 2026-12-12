@@ -208,7 +208,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
   <h2>Table rules</h2>
   <div class="rules">
     <label for="rDecks">Number of decks
-      <select id="rDecks"><option value="6">6 or 8 decks (most common)</option><option value="2">2 decks</option><option value="1">1 deck</option></select></label>
+      <select id="rDecks"><option value="1">1 deck</option><option value="2">2 decks</option><option value="4">4 decks</option><option value="6">6 decks (most common)</option><option value="8">8 decks</option></select></label>
     <label for="rH17">Dealer on soft 17
       <select id="rH17"><option value="0">Stands (S17)</option><option value="1">Hits (H17)</option></select></label>
     <label for="rDAS">Double after split
@@ -216,11 +216,11 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <label for="rBJ">Blackjack pays
       <select id="rBJ"><option value="1.5">3 to 2</option><option value="1.2">6 to 5</option></select></label>
     <label for="rPeek">Dealer checks for blackjack
-      <select id="rPeek"><option value="1">Yes, before you act</option><option value="0">No (no hole card)</option></select></label>
+      <select id="rPeek"><option value="1">Yes, before you act</option><option value="2">No hole card, original bet only</option><option value="0">No hole card, all bets lost</option></select></label>
     <label for="rSur">Surrender
       <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
   </div>
-  <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. The defaults match most online tables. 4 decks plays the same as 6 or 8.</p>
+  <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. The defaults match most online tables. No hole card means the dealer starts with one card face up and nothing face down. Then check whether a dealer blackjack takes only your original bet or your doubles and splits too.</p>
   <button class="rshot" id="rulesBtn" hidden>Set rules from a screenshot of the game's rules</button>
   <input type="file" id="rulesShot" accept="image/*" multiple hidden>
   <div id="rStatus"></div>
@@ -308,20 +308,20 @@ function decide(cards,up,R){
   return 'H';
 }
 
-// Expected-value engine. Cards are values 1..10 (1 = ace). shoe[v] = cards of value v left.
-// Removes the known cards (yours, the dealer's upcard and your hits); the dealer's own draws use the
-// shoe as it stands at your decision, which is a very close approximation for 2+ decks.
+// Expected-value engine. Card values 1..10 (1 = ace). shoe[v] = unseen cards of value v
+// (the dealer's face-down card is still among them). Exact for stand, hit and double: the
+// dealer's draws come out of the shoe, and after a peek the face-down card is known not to
+// make blackjack, which shifts the odds of every card you draw.
 function makeShoe(decks,known){
   const s=[0];for(let v=1;v<=10;v++)s.push(decks*(v===10?16:4));
   for(const v of known)if(s[v]>0)s[v]--;
   return s;
 }
-// Dealer final totals: index 0..4 = 17..21, 5 = bust, 6 = blackjack (only possible with no peek).
-// Exact: every card the dealer draws comes out of the shoe.
+const BUST=[0,0,0,0,0,1],FIN=[0,1,2,3,4].map(i=>[0,0,0,0,0,0].map((x,j)=>j===i?1:0));
+// Dealer final totals: 0..4 = 17..21, 5 = bust, 6 = blackjack (only possible with no peek).
 function dealerDist(shoe0,up,h17,peek){
   const shoe=shoe0.slice();let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
-  const out=[0,0,0,0,0,0,0];
-  const memo=new Map();
+  const out=[0,0,0,0,0,0,0],memo=new Map();
   function from(hard,ace,n,key){
     const soft=ace&&hard+10<=21,t=soft?hard+10:hard;
     if(t>21)return BUST;
@@ -332,7 +332,6 @@ function dealerDist(shoe0,up,h17,peek){
       const d=from(hard+v,ace||v===1,n+1,key+v);for(let i=0;i<6;i++)r[i]+=q*d[i];shoe[v]=c}
     memo.set(key,r);return r;
   }
-  // hole card, conditioned on no blackjack when the dealer has peeked
   const x=peek&&up===1?10:peek&&up===10?1:0,H=N-(x?shoe[x]:0);
   for(let v=1;v<=10;v++){
     const c=shoe[v];if(c<=0||v===x)continue;const q=c/H;
@@ -341,7 +340,6 @@ function dealerDist(shoe0,up,h17,peek){
   }
   return out;
 }
-const BUST=[0,0,0,0,0,1],FIN=[0,1,2,3,4].map(i=>[0,0,0,0,0,0].map((x,j)=>j===i?1:0));
 function standEV(t,dd){
   if(t>21)return -1;
   let ev=dd[5]-dd[6];
@@ -350,63 +348,65 @@ function standEV(t,dd){
 }
 const handTotal=(hard,ace)=>ace&&hard+10<=21?hard+10:hard;
 
-// EVs for every action on this hand. cards: values of your cards; up: dealer value; opts.split: hand came from a split.
+// R.peek: 1 = dealer checks for blackjack, 2 = no hole card and only the original bet is lost
+// to a dealer blackjack, 0 = no hole card and doubled or split bets are lost too.
 function evaluate(cards,up,R,opts){
   opts=opts||{};
-  const decks=R.decks||6,h17=!!R.h17,peek=R.peek!==0;
-  const known=[...cards,up,...(opts.extra||[])];
-  const full=makeShoe(decks,known);
-  // After a peek with an ace or ten up, the hole card is known not to make blackjack, so it is less
-  // likely to be that value and your draws are a little richer in it: take the expected hole card out.
-  const Ph=[0,0,0,0,0,0,0,0,0,0,0];
-  {let N=0;for(let v=1;v<=10;v++)N+=full[v];const x=peek&&up===1?10:peek&&up===10?1:0;const M=N-(x?full[x]:0);
-   for(let v=1;v<=10;v++)Ph[v]=v===x?0:full[v]/M}
-  const base=full.map((c,v)=>v?c-Ph[v]:0);
-  const ddCache=new Map();
-  const dd=shoe=>{const k=shoe.map(c=>c.toFixed(4)).join(',');let d=ddCache.get(k);if(!d){d=dealerDist(shoe.map((c,v)=>c+Ph[v]),up,h17,peek);ddCache.set(k,d)}return d};
-  const bestCache=new Map();
-  // best of stand/hit from a state, no doubling
+  const decks=R.decks||6,h17=!!R.h17,obo=R.peek===2,peek=R.peek!==0;
+  const base=makeShoe(decks,[...cards,up,...(opts.extra||[])]);
+  const x=peek&&up===1?10:peek&&up===10?1:0;
+  const key=s=>s.join(',');
+  const ddCache=new Map(),bestCache=new Map();
+  const dd=shoe=>{const k=key(shoe);let d=ddCache.get(k);if(!d){d=dealerDist(shoe,up,h17,peek);ddCache.set(k,d)}return d};
+  // chance of each card you draw next, given that the face-down card is still unseen
+  function draws(shoe){
+    let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
+    const H=N-(x?shoe[x]:0),p=[0];
+    for(let v=1;v<=10;v++){const ph=v===x?0:shoe[v]/H;p.push(Math.max(0,(shoe[v]-ph)/(N-1)))}
+    return p;
+  }
   function best(hard,ace,shoe){
     const t=handTotal(hard,ace);if(t>21)return -1;
-    const k=shoe.map(c=>c.toFixed(4)).join(',')+'|'+hard+(ace?'a':'');if(bestCache.has(k))return bestCache.get(k);
-    const s=standEV(t,dd(shoe));
-    let r=s;
+    const k=key(shoe)+'|'+hard+(ace?'a':'');let r=bestCache.get(k);if(r!==undefined)return r;
+    r=standEV(t,dd(shoe));
     if(t<21){const h=hitEV(hard,ace,shoe);if(h>r)r=h}
     bestCache.set(k,r);return r;
   }
   function hitEV(hard,ace,shoe){
-    let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
-    let ev=0;
-    for(let v=1;v<=10;v++){if(shoe[v]<=0)continue;const q=shoe[v]/N,o=shoe[v];shoe[v]=Math.max(0,o-1);ev+=q*best(hard+v,ace||v===1,shoe);shoe[v]=o}
+    const p=draws(shoe);let ev=0;
+    for(let v=1;v<=10;v++){if(!p[v])continue;shoe[v]--;ev+=p[v]*best(hard+v,ace||v===1,shoe);shoe[v]++}
     return ev;
   }
   function doubleEV(hard,ace,shoe){
-    let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
-    let ev=0;
-    for(let v=1;v<=10;v++){if(shoe[v]<=0)continue;const q=shoe[v]/N,o=shoe[v];shoe[v]=Math.max(0,o-1);
-      ev+=q*2*standEV(handTotal(hard+v,ace||v===1),dd(shoe));shoe[v]=o}
-    // with no peek a dealer blackjack takes the doubled bet too: standEV already counts -1 per unit
+    const p=draws(shoe);let ev=0;
+    for(let v=1;v<=10;v++){if(!p[v])continue;shoe[v]--;ev+=p[v]*2*standEV(handTotal(hard+v,ace||v===1),dd(shoe));shoe[v]++}
     return ev;
   }
-  const hard=cards.reduce((a,b)=>a+b,0),ace=cards.includes(1),t=handTotal(hard,ace);
-  const two=cards.length===2;
+  const hard=cards.reduce((a,b)=>a+b,0),ace=cards.includes(1),t=handTotal(hard,ace),two=cards.length===2;
   const res={dealer:dd(base)};
   res.S=standEV(t,res.dealer);
   if(t<21)res.H=hitEV(hard,ace,base);
   if(two&&(!opts.split||R.das)&&t<21)res.D=doubleEV(hard,ace,base);
   if(two&&R.sur&&!opts.split)res.R=peek?-0.5:-0.5*(1-res.dealer[6])-res.dealer[6];
   if(two&&cards[0]===cards[1]){
-    // each split hand: one card plus a draw; aces get one card only; no resplit
-    const P=cards[0],sh=base.slice();
-    let N=0;for(let v=1;v<=10;v++)N+=sh[v];
-    let one=0;
-    for(let v=1;v<=10;v++){if(sh[v]<=0)continue;const q=sh[v]/N,o=sh[v];sh[v]=Math.max(0,o-1);
+    // One split hand played out exactly (the other split card stays out of the shoe), times two.
+    // Re-splitting isn't modelled; split aces get one card each.
+    const P=cards[0],sh=base,p=draws(sh);let one=0;
+    for(let v=1;v<=10;v++){if(!p[v])continue;sh[v]--;
       const hh=P+v,aa=P===1||v===1,tt=handTotal(hh,aa);
       let e;
       if(P===1)e=standEV(tt,dd(sh));
       else{e=best(hh,aa,sh);if(R.das&&tt<21){const dv=doubleEV(hh,aa,sh);if(dv>e)e=dv}}
-      one+=q*e;sh[v]=o}
+      one+=p[v]*e;sh[v]++}
     res.P=2*one;
+  }
+  if(obo){
+    // No hole card, original bet only: same as a peek game, except a dealer blackjack (no
+    // decision of yours changes it) costs exactly one bet. Re-weight every option.
+    let N=0;for(let v=1;v<=10;v++)N+=base[v];
+    const pbj=up===1?base[10]/N:up===10?base[1]/N:0;
+    for(const a of ['S','H','D','P','R'])if(res[a]!==undefined)res[a]=-pbj+(1-pbj)*res[a];
+    res.dealer=res.dealer.map((q,i)=>i===6?pbj:q*(1-pbj));
   }
   return res;
 }
@@ -641,9 +641,10 @@ const RPROMPT=`These images are screenshots or photos of an online blackjack gam
 - "double_after_split": true if you may double after splitting, false if not, null if not stated.
 - "surrender": true if (late) surrender is offered, false if it says there is no surrender, null if not stated.
 - "blackjack_pays": "3:2" or "6:5" as stated, or null.
+- "original_bet_only": only when there is no hole card: true if the rules say you lose only your original bet (doubles and splits are returned) when the dealer gets blackjack, false if they say all bets are lost, null if not stated.
 - "dealer_peeks": true if the dealer checks (peeks) for blackjack before players act when showing an ace or ten; false if there is no hole card (the dealer takes the second card after players act) or the rules say doubled or split bets are lost to a dealer blackjack; null if not stated.
 Only report what the text actually says; don't assume typical rules.
-Reply with JSON only: {"game":"name of the game if shown","decks":null,"dealer_hits_soft_17":null,"double_after_split":null,"surrender":null,"blackjack_pays":null,"dealer_peeks":null,"note":"one short sentence about anything unusual, else empty"}`;
+Reply with JSON only: {"game":"name of the game if shown","decks":null,"dealer_hits_soft_17":null,"double_after_split":null,"surrender":null,"blackjack_pays":null,"dealer_peeks":null,"original_bet_only":null,"note":"one short sentence about anything unusual, else empty"}`;
 $('rulesBtn').onclick=()=>$('rulesShot').click();
 $('rulesShot').onchange=async()=>{
   const fs=[...$('rulesShot').files].slice(0,4);$('rulesShot').value='';if(!fs.length||!sample)return;
@@ -654,13 +655,13 @@ $('rulesShot').onchange=async()=>{
     let r;try{r=await sample.json(RPROMPT,o)}catch(e){if(e&&e.code)throw e;const t=await sample(RPROMPT,o);r=JSON.parse((t.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
     r=r||{};const set=[],miss=[];
     const put=(id,v,label)=>{if(v===null||v===undefined){miss.push(label);return}$(id).value=String(v);$(id).onchange();set.push(label+': '+$(id).selectedOptions[0].textContent)};
-    const dk=Number(r.decks);put('rDecks',dk>0?(dk>=3?6:dk):null,'decks');
+    const dk=Number(r.decks);put('rDecks',dk>0?(dk>=8?8:dk>=5?6:dk>=3?4:dk):null,'decks');
     put('rH17',typeof r.dealer_hits_soft_17==='boolean'?+r.dealer_hits_soft_17:null,'soft 17');
     put('rDAS',typeof r.double_after_split==='boolean'?+r.double_after_split:null,'double after split');
     put('rSur',typeof r.surrender==='boolean'?+r.surrender:null,'surrender');
-    put('rPeek',typeof r.dealer_peeks==='boolean'?+r.dealer_peeks:null,'dealer checks for blackjack');
+    put('rPeek',r.dealer_peeks===true?1:r.dealer_peeks===false?(r.original_bet_only===true?2:0):null,'dealer checks for blackjack');
     const bj=String(r.blackjack_pays||'');put('rBJ',bj.includes('6')?1.2:bj.includes('3')?1.5:null,'blackjack payout');
-    out.textContent=(r.game?String(r.game)+'. ':'')+(set.length?'Set '+set.join(', ')+'.':'No rules found in that image.')+(miss.length&&set.length?' Not stated, so left as they were: '+miss.join(', ')+'.':'')+(r.note?' '+String(r.note):'')+(bj.includes('6')?' This table pays 6 to 5 for blackjack, which costs you far more than good play saves; a 3 to 2 table is better.':'');
+    out.textContent=(r.game?String(r.game)+'. ':'')+(set.length?'Set '+set.join(', ')+'.':'No rules found in that image.')+(miss.length&&set.length?' Not stated, so left as they were: '+miss.join(', ')+'.':'')+(r.note?' '+String(r.note):'')+(r.dealer_peeks===false&&typeof r.original_bet_only!=='boolean'?" It didn't say whether a dealer blackjack takes your doubles and splits, so check that and pick the matching no-hole-card option.":'')+(bj.includes('6')?' This table pays 6 to 5 for blackjack, which costs you far more than good play saves; a 3 to 2 table is better.':'');
   }catch(e){out.textContent=e&&e.code==='rate_limited'?'Too many reads in a row. Wait a minute and try again.':"Couldn't read the rules. Set them by hand above."}
   finally{btn.disabled=false}
 };
