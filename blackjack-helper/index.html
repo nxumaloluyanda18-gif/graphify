@@ -54,7 +54,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .vnote.warn{background:#fff1c2;border:1.5px solid #e0b000}
 .keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
 .k{background:var(--card);color:var(--cink);font-weight:800;font-size:24px;min-height:60px;touch-action:manipulation;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
-.k small{display:block;font-size:11px;font-weight:600;color:#6b655c;line-height:1}
+.k.f{background:#f1e6cf}
+.k.u{grid-column:span 2;font-size:18px;background:transparent;color:var(--ink);border:1.5px solid var(--dim);box-shadow:none}
 .k:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .row button{flex:1 1 120px}
@@ -150,7 +151,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
   </div>
   <div class="keys" id="keys"></div>
   <div class="row">
-    <button class="ghost" id="undoBtn">Undo last card</button>
+    <button class="ghost" id="undoBtn" hidden>Undo last card</button>
     <button class="ghost" id="clrYou">Clear my cards</button>
   </div>
   <div class="scanrow" id="scanRow" hidden>
@@ -234,18 +235,20 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
 
 <script>
 {
-const RANKS=['A','2','3','4','5','6','7','8','9','10'];
+const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const FACE={J:1,Q:1,K:1};
 const SUIT={S:'♠',H:'♥',D:'♦',C:'♣'};
 const DEF=['♠','♥','♦','♣'];
 const rk=c=>c.r??c;
-const val=c=>rk(c)==='A'?11:+rk(c);
+const val=c=>{const r=rk(c);return r==='A'?11:FACE[r]?10:+r};
+const say=r=>r==='A'?'ace':FACE[r]?r+' (10)':r;
 let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0,bj:1.5,peek:1},adv:'',queue:[],split:false};
 try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
 
 const $=id=>document.getElementById(id);
 
 function total(cards){
-  let t=0,a=0;for(const c of cards){const r=rk(c);if(r==='A'){a++;t+=1}else t+=+r}
+  let t=0,a=0;for(const c of cards){const r=rk(c);if(r==='A'){a++;t+=1}else t+=FACE[r]?10:+r}
   const soft=a>0&&t+10<=21;return{t:soft?t+10:t,soft,raw:t};
 }
 
@@ -318,7 +321,7 @@ function render(){
   $('yCards').innerHTML=st.y.length?st.y.map((c,i)=>cardHTML(c,i,'y')).join(''):'<span class="empty">Tap here, then your cards below</span>';
   $('zDealer').classList.toggle('on',!st.edit&&st.target==='d');$('zYou').classList.toggle('on',!st.edit&&st.target==='y');
   $('tDealer').classList.toggle('on',st.target==='d');$('tYou').classList.toggle('on',st.target==='y');
-  $('dTot').textContent=st.d.length?(st.d[0].r==='A'?'Ace':st.d[0].r):'';
+  $('dTot').textContent=st.d.length?(st.d[0].r==='A'?'Ace':FACE[st.d[0].r]?'10':st.d[0].r):'';
   const yt=total(st.y);
   $('yTot').textContent=st.y.length?(yt.soft?'Soft ':'')+yt.t:'';
   $('editBar').hidden=!st.edit;
@@ -355,8 +358,8 @@ function verdict2(){
   const r=resolve(code,st.y,st.rules,st.split);
   w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];st.adv=NAMES[r.act];
   const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
-  const kind=pair?`Pair of ${st.y[0].r==='A'?'aces':st.y[0].r+'s'}`:(soft?'Soft ':'Hard ')+t;
-  s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0].r==='A'?'ace':st.d[0].r}</b>${handNo}`;st.lastAct=r.act;
+  const kind=pair?(st.y[0].r==='A'?'Pair of aces':val(st.y[0])===10?(st.y[0].r===st.y[1].r?`Pair of ${st.y[0].r}s`:'Two tens')+' (20)':`Pair of ${st.y[0].r}s`):(soft?'Soft ':'Hard ')+t;
+  s.innerHTML=`<b>${kind}</b> against a dealer <b>${say(st.d[0].r)}</b>${handNo}`;st.lastAct=r.act;
   if(r.alt)notes.push(`If the game doesn't let you ${NAMES[r.act].toLowerCase()} here, ${NAMES[r.alt].toLowerCase()}.`);
   if(r.act==='H')notes.push('Tap the card you get for your next move.');
   if(up===11)notes.push("Don't take insurance or even money.");
@@ -391,14 +394,15 @@ function add(r){
   render();
 }
 
-$('keys').innerHTML=RANKS.map(r=>`<button class="k" data-r="${r}">${r}${r==='10'?'<small>J Q K</small>':''}</button>`).join('');
+$('keys').innerHTML=RANKS.map(r=>`<button class="k${FACE[r]?' f':''}" data-r="${r}">${r}</button>`).join('')+'<button class="k u" id="undoKey" aria-label="Undo last card">Undo</button>';
+$('undoKey').onclick=()=>{buzz();$('undoBtn').click()};
 const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
 $('keys').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){buzz();add(b.dataset.r)}});
 // Keyboard: A, 2-9, 0/T/J/Q/K for ten, Backspace undo, N new hand, D/Y choose where the next card goes.
 document.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
   const k=e.key.toUpperCase();
-  const r=k==='A'||k==='1'?'A':/^[2-9]$/.test(k)?k:'0TJQK'.includes(k)&&k.length===1?'10':null;
+  const r=k==='A'||k==='1'?'A':/^[2-9]$/.test(k)?k:k==='0'||k==='T'?'10':FACE[k]?k:null;
   if(r){e.preventDefault();add(r)}
   else if(k==='BACKSPACE'){e.preventDefault();$('undoBtn').click()}
   else if(k==='N')$('newBtn').click();
@@ -425,7 +429,7 @@ for(const [id,k] of Object.entries(ruleIds)){
 
 // Camera scan: phone camera via file input, cards read by Claude, then cross-checked.
 let sample=null;
-const norm=r=>{r=String(r||'').toUpperCase().trim();if(['T','J','Q','K','10','JACK','QUEEN','KING'].includes(r))return '10';if(r==='A'||r==='ACE')return 'A';return /^[2-9]$/.test(r)?r:null};
+const norm=r=>{r=String(r||'').toUpperCase().trim();if(r==='T'||r==='10')return '10';if(r==='JACK')return 'J';if(r==='QUEEN')return 'Q';if(r==='KING')return 'K';if(FACE[r])return r;if(r==='A'||r==='ACE')return 'A';return /^[2-9]$/.test(r)?r:null};
 
 async function shrink(file){
   const bmp=await createImageBitmap(file);
