@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blackjack helper</title>
-<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or take a photo of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen table rules.">
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or take a photo of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -125,6 +125,8 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
 <div class="band">
   <h2>Table rules</h2>
   <div class="rules">
+    <label for="rDecks">Number of decks
+      <select id="rDecks"><option value="6">6 or 8 decks (most common)</option><option value="2">2 decks</option><option value="1">1 deck</option></select></label>
     <label for="rH17">Dealer on soft 17
       <select id="rH17"><option value="0">Stands (S17)</option><option value="1">Hits (H17)</option></select></label>
     <label for="rDAS">Double after split
@@ -132,7 +134,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <label for="rSur">Surrender
       <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
   </div>
-  <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. These defaults match most 6- and 8-deck online tables.</p>
+  <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. The defaults match most online tables. 4 decks plays the same as 6 or 8.</p>
 </div>
 
 <div class="band">
@@ -157,7 +159,7 @@ const SUIT={S:'♠',H:'♥',D:'♦',C:'♣'};
 const DEF=['♠','♥','♦','♣'];
 const rk=c=>c.r??c;
 const val=c=>rk(c)==='A'?11:+rk(c);
-let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{h17:0,das:1,sur:0}};
+let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0}};
 try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
 
 const $=id=>document.getElementById(id);
@@ -167,43 +169,46 @@ function total(cards){
   const soft=a>0&&t+10<=21;return{t:soft?t+10:t,soft,raw:t};
 }
 
-// Basic strategy for 4–8 decks, dealer peeks for blackjack.
+// Total-based basic strategy, dealer peeks for blackjack. R.decks: 1, 2 or 6 (4 to 8 decks).
 function decide(cards,up,R){
-  const two=cards.length===2;
+  const two=cards.length===2,D=R.decks||6,das=R.das;
   const {t,soft}=total(cards);
   const canSplit=two&&val(cards[0])===val(cards[1]);
   const pv=canSplit?val(cards[0]):0;
+  const In=(a,b)=>up>=a&&up<=b;
   if(canSplit){
     let p=false;
     if(pv===11||pv===8)p=true;
     else if(pv===9)p=[2,3,4,5,6,8,9].includes(up);
-    else if(pv===7)p=up<=7;
-    else if(pv===6)p=R.das?up<=6:(up>=3&&up<=6);
-    else if(pv===4)p=R.das&&(up===5||up===6);
-    else if(pv===3||pv===2)p=R.das?up<=7:(up>=4&&up<=7);
+    else if(pv===7){if(D===1&&up===10)return 'S';p=up<=7||(D<=2&&das&&up===8)}
+    else if(pv===6)p=das?(D<=2?up<=7:up<=6):(D<=2?up<=6:In(3,6));
+    else if(pv===4)p=das&&(D===1?In(4,6):In(5,6));
+    else if(pv===3)p=das?up<=7:In(4,7);
+    else if(pv===2)p=das?up<=7:(D<=2?In(3,7):In(4,7));
     if(pv===8&&R.h17&&up===11)return 'Rp';
     if(p)return 'P';
   }
   if(!soft){
-    if(t===16&&up>=9)return 'Rh';
+    if(t===16&&(up>=10||(up===9&&D>2)))return 'Rh';
     if(t===15&&(up===10||(R.h17&&up===11)))return 'Rh';
     if(t===17&&R.h17&&up===11)return 'Rs';
   }
   if(soft&&t>=13){
     if(t>=20)return 'S';
-    if(t===19)return R.h17&&up===6?'Ds':'S';
-    if(t===18){if(up>=3&&up<=6)return 'Ds';if(up===2)return R.h17?'Ds':'S';if(up<=8)return 'S';return 'H'}
-    if(t===17)return up>=3&&up<=6?'D':'H';
-    if(t>=15)return up>=4&&up<=6?'D':'H';
-    return up>=5&&up<=6?'D':'H';
+    if(t===19)return up===6&&(R.h17||D===1)?'Ds':'S';
+    if(t===18){if(In(3,6))return 'Ds';if(up===2)return R.h17?'Ds':'S';if(up<=8)return 'S';if(up===11&&D===1&&!R.h17)return 'S';return 'H'}
+    if(t===17)return (D===1?In(2,6):In(3,6))?'D':'H';
+    if(t>=15)return In(4,6)?'D':'H';
+    return (D===1?In(4,6):In(5,6))?'D':'H';
   }
   if(soft)return 'H';
   if(t>=17)return 'S';
   if(t>=13)return up<=6?'S':'H';
-  if(t===12)return up>=4&&up<=6?'S':'H';
-  if(t===11)return up===11&&!R.h17?'H':'D';
+  if(t===12)return In(4,6)?'S':'H';
+  if(t===11)return up===11&&!R.h17&&D>2?'H':'D';
   if(t===10)return up<=9?'D':'H';
-  if(t===9)return up>=3&&up<=6?'D':'H';
+  if(t===9)return (D<=2?In(2,6):In(3,6))?'D':'H';
+  if(t===8&&D===1)return In(5,6)?'D':'H';
   return 'H';
 }
 
@@ -305,7 +310,7 @@ $('newBtn').onclick=()=>{st.d=[];st.y=[];st.target='d';st.edit=null;st.warn='';$
 $('clrYou').onclick=()=>{st.y=[];st.target='y';st.edit=null;st.warn='';render()};
 $('undoBtn').onclick=()=>{st.edit=null;st.warn='';if(st.y.length)st.y.pop();else st.d.pop();render()};
 
-const ruleIds={rH17:'h17',rDAS:'das',rSur:'sur'};
+const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur'};
 for(const [id,k] of Object.entries(ruleIds)){
   $(id).value=String(st.rules[k]);
   $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
