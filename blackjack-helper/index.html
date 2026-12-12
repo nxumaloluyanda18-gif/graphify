@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blackjack helper</title>
-<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender, walking through split hands one at a time. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move, calculated for the exact cards with the average result of each option: hit, stand, double, split or surrender, walking through split hands one at a time. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +50,14 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .vs b{color:var(--cink)}
 .vnote{margin-top:8px;font-size:15px;background:#f1ece2;border-radius:10px;padding:8px 10px}
 .vnote:empty{display:none}
+.evs{display:grid;gap:5px;margin-top:10px}.evs:empty{display:none}
+.evh{font-size:13px;color:#6b655c}
+.ev{display:grid;grid-template-columns:5.6em minmax(0,1fr) 4.2em;align-items:center;gap:8px;font-size:15px;opacity:.6}
+.ev.top{opacity:1;font-weight:800}
+.ev .bar{position:relative;height:10px;background:#efe9dc;border-radius:5px}
+.ev .bar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.ev .bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1.5px;background:#9a9285}
+.ev .n{text-align:end;font-variant-numeric:tabular-nums}
 .vbtns{display:flex;flex-wrap:wrap;gap:8px}.vbtns button{margin-top:10px;background:#0a6c94;color:#fff;font-weight:800;padding:0 16px}.vbtns button:empty{display:none}
 .vnote.warn{background:#fff1c2;border:1.5px solid #e0b000}
 .keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -139,6 +147,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
   <div class="verdict" aria-live="polite">
     <div class="vw" id="vWord">Waiting</div>
     <div class="vs" id="vSub">Add the dealer's upcard and your two cards.</div>
+    <div class="evs" id="evs"></div>
     <div class="vnote" id="vNote"></div>
     <div class="vbtns"><button id="splitBtn" hidden>Split: play the first hand</button><button id="nextBtn" hidden></button></div>
   </div>
@@ -223,7 +232,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <span><i style="background:#f4f1ea"></i>H hit</span><span><i style="background:#f2c94c"></i>S stand</span><span><i style="background:#6fcf97"></i>D double (Ds: else stand)</span><span><i style="background:#56ccf2"></i>P split</span><span><i style="background:#ff8a8a"></i>R surrender</span>
   </div>
   <div class="chartwrap"><table id="chart"></table></div>
-  <p class="fine" style="border:0;padding:0;margin-top:8px">The chart is for two-card hands. With three or more cards making 16 against a 10, stand.</p>
+  <p class="fine" style="border:0;padding:0;margin-top:8px">This is the standard chart for two-card hands. The advice at the top is calculated for your exact cards, deck count and rules, so on a few close hands it can differ from the chart.</p>
 </div>
 
 <div class="band">
@@ -299,6 +308,109 @@ function decide(cards,up,R){
   return 'H';
 }
 
+// Expected-value engine. Cards are values 1..10 (1 = ace). shoe[v] = cards of value v left.
+// Removes the known cards (yours, the dealer's upcard and your hits); the dealer's own draws use the
+// shoe as it stands at your decision, which is a very close approximation for 2+ decks.
+function makeShoe(decks,known){
+  const s=[0];for(let v=1;v<=10;v++)s.push(decks*(v===10?16:4));
+  for(const v of known)if(s[v]>0)s[v]--;
+  return s;
+}
+// Dealer final totals: index 0..4 = 17..21, 5 = bust, 6 = blackjack (only possible with no peek).
+// Exact: every card the dealer draws comes out of the shoe.
+function dealerDist(shoe0,up,h17,peek){
+  const shoe=shoe0.slice();let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
+  const out=[0,0,0,0,0,0,0];
+  const memo=new Map();
+  function from(hard,ace,n,key){
+    const soft=ace&&hard+10<=21,t=soft?hard+10:hard;
+    if(t>21)return BUST;
+    if(t>=18||(t===17&&!(soft&&h17)))return FIN[t-17];
+    let r=memo.get(key);if(r)return r;
+    r=[0,0,0,0,0,0];const M=N-n;
+    for(let v=1;v<=10;v++){const c=shoe[v];if(c<=0)continue;const q=c/M;shoe[v]=c-1;
+      const d=from(hard+v,ace||v===1,n+1,key+v);for(let i=0;i<6;i++)r[i]+=q*d[i];shoe[v]=c}
+    memo.set(key,r);return r;
+  }
+  // hole card, conditioned on no blackjack when the dealer has peeked
+  const x=peek&&up===1?10:peek&&up===10?1:0,H=N-(x?shoe[x]:0);
+  for(let v=1;v<=10;v++){
+    const c=shoe[v];if(c<=0||v===x)continue;const q=c/H;
+    if((up===1&&v===10)||(up===10&&v===1)){out[6]+=q;continue}
+    shoe[v]=c-1;const d=from(up+v,up===1||v===1,1,'');for(let i=0;i<6;i++)out[i]+=q*d[i];shoe[v]=c;memo.clear();
+  }
+  return out;
+}
+const BUST=[0,0,0,0,0,1],FIN=[0,1,2,3,4].map(i=>[0,0,0,0,0,0].map((x,j)=>j===i?1:0));
+function standEV(t,dd){
+  if(t>21)return -1;
+  let ev=dd[5]-dd[6];
+  for(let i=0;i<5;i++){const dt=17+i;ev+=dt<t?dd[i]:dt>t?-dd[i]:0}
+  return ev;
+}
+const handTotal=(hard,ace)=>ace&&hard+10<=21?hard+10:hard;
+
+// EVs for every action on this hand. cards: values of your cards; up: dealer value; opts.split: hand came from a split.
+function evaluate(cards,up,R,opts){
+  opts=opts||{};
+  const decks=R.decks||6,h17=!!R.h17,peek=R.peek!==0;
+  const known=[...cards,up,...(opts.extra||[])];
+  const full=makeShoe(decks,known);
+  // After a peek with an ace or ten up, the hole card is known not to make blackjack, so it is less
+  // likely to be that value and your draws are a little richer in it: take the expected hole card out.
+  const Ph=[0,0,0,0,0,0,0,0,0,0,0];
+  {let N=0;for(let v=1;v<=10;v++)N+=full[v];const x=peek&&up===1?10:peek&&up===10?1:0;const M=N-(x?full[x]:0);
+   for(let v=1;v<=10;v++)Ph[v]=v===x?0:full[v]/M}
+  const base=full.map((c,v)=>v?c-Ph[v]:0);
+  const ddCache=new Map();
+  const dd=shoe=>{const k=shoe.map(c=>c.toFixed(4)).join(',');let d=ddCache.get(k);if(!d){d=dealerDist(shoe.map((c,v)=>c+Ph[v]),up,h17,peek);ddCache.set(k,d)}return d};
+  const bestCache=new Map();
+  // best of stand/hit from a state, no doubling
+  function best(hard,ace,shoe){
+    const t=handTotal(hard,ace);if(t>21)return -1;
+    const k=shoe.map(c=>c.toFixed(4)).join(',')+'|'+hard+(ace?'a':'');if(bestCache.has(k))return bestCache.get(k);
+    const s=standEV(t,dd(shoe));
+    let r=s;
+    if(t<21){const h=hitEV(hard,ace,shoe);if(h>r)r=h}
+    bestCache.set(k,r);return r;
+  }
+  function hitEV(hard,ace,shoe){
+    let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
+    let ev=0;
+    for(let v=1;v<=10;v++){if(shoe[v]<=0)continue;const q=shoe[v]/N,o=shoe[v];shoe[v]=Math.max(0,o-1);ev+=q*best(hard+v,ace||v===1,shoe);shoe[v]=o}
+    return ev;
+  }
+  function doubleEV(hard,ace,shoe){
+    let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
+    let ev=0;
+    for(let v=1;v<=10;v++){if(shoe[v]<=0)continue;const q=shoe[v]/N,o=shoe[v];shoe[v]=Math.max(0,o-1);
+      ev+=q*2*standEV(handTotal(hard+v,ace||v===1),dd(shoe));shoe[v]=o}
+    // with no peek a dealer blackjack takes the doubled bet too: standEV already counts -1 per unit
+    return ev;
+  }
+  const hard=cards.reduce((a,b)=>a+b,0),ace=cards.includes(1),t=handTotal(hard,ace);
+  const two=cards.length===2;
+  const res={dealer:dd(base)};
+  res.S=standEV(t,res.dealer);
+  if(t<21)res.H=hitEV(hard,ace,base);
+  if(two&&(!opts.split||R.das)&&t<21)res.D=doubleEV(hard,ace,base);
+  if(two&&R.sur&&!opts.split)res.R=peek?-0.5:-0.5*(1-res.dealer[6])-res.dealer[6];
+  if(two&&cards[0]===cards[1]){
+    // each split hand: one card plus a draw; aces get one card only; no resplit
+    const P=cards[0],sh=base.slice();
+    let N=0;for(let v=1;v<=10;v++)N+=sh[v];
+    let one=0;
+    for(let v=1;v<=10;v++){if(sh[v]<=0)continue;const q=sh[v]/N,o=sh[v];sh[v]=Math.max(0,o-1);
+      const hh=P+v,aa=P===1||v===1,tt=handTotal(hh,aa);
+      let e;
+      if(P===1)e=standEV(tt,dd(sh));
+      else{e=best(hh,aa,sh);if(R.das&&tt<21){const dv=doubleEV(hh,aa,sh);if(dv>e)e=dv}}
+      one+=q*e;sh[v]=o}
+    res.P=2*one;
+  }
+  return res;
+}
+
 const NAMES={H:'Hit',S:'Stand',D:'Double',P:'Split',R:'Surrender'};
 const COLORS={H:'#c8102e',S:'#1d3557',D:'#0b7a4b',P:'#0a6c94',R:'#7a1f5c'};
 
@@ -330,8 +442,17 @@ function render(){
 }
 
 let prevAdv='';
+// Calculated advice for the hand on screen, cached per hand and rules.
+const evCache=new Map();
+function calc(up){
+  const cv=c=>{const x=val(c);return x===11?1:x};
+  const cards=st.y.map(cv),u=up===11?1:up,extra=st.queue.map(cv);
+  const key=[cards,u,extra,st.split,JSON.stringify(st.rules)].join('|');
+  if(!evCache.has(key)){if(evCache.size>200)evCache.clear();evCache.set(key,evaluate(cards,u,st.rules,{split:st.split,extra}))}
+  return evCache.get(key);
+}
 function verdict(){
-  st.adv='';st.lastAct='';verdict2();
+  st.adv='';st.lastAct='';$('evs').innerHTML='';verdict2();
   $('splitBtn').hidden=st.lastAct!=='P';
   $('nextBtn').textContent=st.queue.length&&st.lastAct!=='P'?`Next split hand (${st.queue.length} left)`:'';
   if(st.adv!==prevAdv){prevAdv=st.adv;$('dbl').checked=st.adv==='Double'}
@@ -354,8 +475,22 @@ function verdict2(){
   if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}${handNo}.`;return show()}
   if(st.split&&st.y[0].r==='A'&&st.y.length===2&&st.splitAces){w.textContent='Stand';w.style.color=COLORS.S;st.adv='Stand';s.textContent='Split aces get one card each in most games'+handNo+'.';return show()}
   if(t===21&&st.y.length===2&&!st.split){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)notes.push("Don't take even money.");return show()}
-  const code=decide(st.y,up,st.rules);
-  const r=resolve(code,st.y,st.rules,st.split);
+  const chartAct=resolve(decide(st.y,up,st.rules),st.y,st.rules,st.split).act;
+  let r={act:chartAct},ev=null;
+  try{ev=calc(up);}catch(e){ev=null}
+  if(ev){
+    const opts=Object.keys(NAMES).filter(a=>ev[a]!==undefined).sort((a,b)=>ev[b]-ev[a]);
+    r={act:opts[0]};
+    if(r.act==='D'||r.act==='R'){const rest=opts.filter(a=>a!=='D'&&a!=='R');r.alt=rest[0]}
+    const bet=parseFloat($('bet').value)||10,mx=Math.max(...opts.map(a=>Math.abs(ev[a])),0.01);
+    const money=x=>{const v=x*bet;return (v>=0.005?'+':v<=-0.005?'−':'')+Math.abs(v).toFixed(2)};
+    $('evs').innerHTML=`<div class="evh">Average result per ${esc(String(bet))} bet</div>`+opts.map((a,i)=>{const x=ev[a],wd=Math.abs(x)/mx*50;
+      return `<div class="ev${i?'':' top'}"><span>${NAMES[a]}</span><span class="bar"><i style="${x>=0?'left':'right'}:50%;width:${wd.toFixed(1)}%;background:${x>=0?'#0b7a4b':'#c8102e'}"></i></span><span class="n">${money(x)}</span></div>`}).join('');
+    const gap=opts.length>1?ev[opts[0]]-ev[opts[1]]:1;
+    if(gap<0.01)notes.push(`Close call: ${NAMES[opts[0]].toLowerCase()} and ${NAMES[opts[1]].toLowerCase()} are almost equal, so either is fine.`);
+    else if(chartAct!==r.act&&ev[chartAct]!==undefined)notes.push(`The standard chart says ${NAMES[chartAct].toLowerCase()}, but with these exact cards ${NAMES[r.act].toLowerCase()} is better.`);
+    notes.push(`The dealer busts about ${Math.round(ev.dealer[5]*100)}% of the time from here.`);
+  }
   w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];st.adv=NAMES[r.act];
   const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
   const kind=pair?(st.y[0].r==='A'?'Pair of aces':val(st.y[0])===10?(st.y[0].r===st.y[1].r?`Pair of ${st.y[0].r}s`:'Two tens')+' (20)':`Pair of ${st.y[0].r}s`):(soft?'Soft ':'Hard ')+t;
@@ -544,6 +679,7 @@ let hands=[],range='today',store=null,lastId=null,shown=[];
 const note=t=>{$('storeNote').textContent=t};
 try{const b=localStorage.getItem('bj-bet');if(b)$('bet').value=b}catch(e){}
 $('bet').onchange=()=>{try{localStorage.setItem('bj-bet',$('bet').value)}catch(e){}};
+$('bet').addEventListener('input',()=>verdict());
 
 const local={
   load(){try{return JSON.parse(localStorage.getItem('bj-hands')||'[]')}catch(e){return []}},
