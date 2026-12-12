@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blackjack helper</title>
-<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or take a photo of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules.">
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or take a photo of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -73,6 +73,33 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
 .legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
 .fine{font-size:14px;color:var(--dim);border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
 .fine p{margin:0 0 8px}
+.rec{background:var(--bg2);border-radius:16px;padding:14px;margin-top:16px}
+.rech{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.rech h2{margin:0}
+.bet{display:flex;align-items:center;gap:8px;font-weight:600}
+.bet input{width:110px;font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px}
+.chk input{width:22px;height:22px;accent-color:#f2c94c}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:8px}
+.outs.off{opacity:.5;pointer-events:none}
+.o{font-weight:800;color:#fff}
+.o.win{background:#0b7a4b}.o.push{background:#5b6b63}.o.loss{background:var(--red)}
+.toast{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);color:var(--cink);border-radius:12px;padding:6px 6px 6px 12px;margin-top:10px;font-weight:600}
+.toast button{background:#f1ece2;color:var(--cink);padding:0 14px;font-weight:700}
+.sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.sh h2{margin:0}.sh .tog{margin:0;width:220px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.figs div{background:var(--bg2);border-radius:14px;padding:10px 12px}
+.figs span{display:block;font-size:14px;color:var(--dim)}
+.figs b{font-size:30px;line-height:1.1}
+.pos{color:#7ee2a8}.neg{color:#ff9b9b}
+#spark{width:100%;height:90px;display:block;margin-top:12px}
+#hist{list-style:none;padding:0;margin:12px 0 0}
+#hist li{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;gap:0 10px;border-top:1px solid var(--line);padding:6px 0}
+.ho{font-weight:700}.hc{grid-column:1;grid-row:2;font-size:14px;color:var(--dim)}
+#hist b{grid-column:2;grid-row:1/3}
+#hist button{grid-column:3;grid-row:1/3;background:transparent;color:var(--dim);font-size:22px}
+#hist li.none{display:block;color:var(--dim)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -120,6 +147,34 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <button class="ghost" id="undoBtn">Undo last card</button>
     <button class="ghost" id="clrYou">Clear my cards</button>
   </div>
+
+  <div class="rec">
+    <div class="rech"><h2>How did it end?</h2>
+      <label class="bet" for="bet">Bet <input id="bet" type="number" inputmode="decimal" min="0" step="any" value="10"></label></div>
+    <label class="chk" for="dbl"><input type="checkbox" id="dbl"> I doubled this hand</label>
+    <div class="outs off" id="outs">
+      <button data-o="win" class="o win">Won</button>
+      <button data-o="bj" class="o win">Blackjack</button>
+      <button data-o="push" class="o push">Push</button>
+      <button data-o="loss" class="o loss">Lost</button>
+      <button data-o="sur" class="o loss">Surrendered</button>
+    </div>
+    <div class="toast" id="toast" hidden><span id="toastTxt"></span><button id="toastUndo">Undo</button></div>
+  </div>
+</div>
+
+<div class="band">
+  <div class="sh"><h2>Your results</h2>
+    <div class="tog" id="range" role="group" aria-label="Show results for"><button data-r="today" class="on">Today</button><button data-r="all">All time</button></div></div>
+  <div class="figs">
+    <div><span>Net</span><b id="fNet">0</b></div>
+    <div><span>Hands</span><b id="fHands">0</b></div>
+    <div><span>Won · push · lost</span><b id="fWPL">0 · 0 · 0</b></div>
+    <div><span>Win rate (no pushes)</span><b id="fRate">–</b></div>
+  </div>
+  <svg id="spark" role="img" aria-label="Running net over the hands shown"></svg>
+  <ol id="hist"></ol>
+  <p class="fine" style="border:0;padding:0;margin-top:10px" id="storeNote">Loading your results…</p>
 </div>
 
 <div class="band">
@@ -131,6 +186,8 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
       <select id="rH17"><option value="0">Stands (S17)</option><option value="1">Hits (H17)</option></select></label>
     <label for="rDAS">Double after split
       <select id="rDAS"><option value="1">Allowed</option><option value="0">Not allowed</option></select></label>
+    <label for="rBJ">Blackjack pays
+      <select id="rBJ"><option value="1.5">3 to 2</option><option value="1.2">6 to 5</option></select></label>
     <label for="rSur">Surrender
       <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
   </div>
@@ -159,7 +216,7 @@ const SUIT={S:'♠',H:'♥',D:'♦',C:'♣'};
 const DEF=['♠','♥','♦','♣'];
 const rk=c=>c.r??c;
 const val=c=>rk(c)==='A'?11:+rk(c);
-let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0}};
+let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0,bj:1.5},adv:''};
 try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
 
 const $=id=>document.getElementById(id);
@@ -242,7 +299,12 @@ function render(){
   verdict();chart();
 }
 
+let prevAdv='';
 function verdict(){
+  st.adv='';verdict2();
+  if(st.adv!==prevAdv){prevAdv=st.adv;$('dbl').checked=st.adv==='Double'}
+}
+function verdict2(){
   const w=$('vWord'),s=$('vSub'),n=$('vNote');
   const notes=st.warn?[st.warn]:[];
   n.classList.toggle('warn',!!st.warn);
@@ -260,7 +322,7 @@ function verdict(){
   if(t===21&&st.y.length===2){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)notes.push("Don't take even money.");return show()}
   const code=decide(st.y,up,st.rules);
   const r=resolve(code,st.y,st.rules);
-  w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];
+  w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];st.adv=NAMES[r.act];
   const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
   const kind=pair?`Pair of ${st.y[0].r==='A'?'aces':st.y[0].r+'s'}`:(soft?'Soft ':'Hard ')+t;
   s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0].r==='A'?'ace':st.d[0].r}</b>`;
@@ -310,7 +372,7 @@ $('newBtn').onclick=()=>{st.d=[];st.y=[];st.target='d';st.edit=null;st.warn='';$
 $('clrYou').onclick=()=>{st.y=[];st.target='y';st.edit=null;st.warn='';render()};
 $('undoBtn').onclick=()=>{st.edit=null;st.warn='';if(st.y.length)st.y.pop();else st.d.pop();render()};
 
-const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur'};
+const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur',rBJ:'bj'};
 for(const [id,k] of Object.entries(ruleIds)){
   $(id).value=String(st.rules[k]);
   $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
@@ -392,7 +454,88 @@ $('cam').onchange=async()=>{
   sample=s;$('scanBtn').hidden=false;$('tips').hidden=false;
 }catch(e){}})();
 
+// Results: one private db document per hand (data/users/<id>), or this device only if db is unavailable.
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>(n>0?'+':n<0?'−':'')+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:2});
+const OUT={win:'Won',bj:'Blackjack',push:'Push',loss:'Lost',sur:'Surrendered'};
+let hands=[],range='today',store=null,lastId=null,shown=[];
+const note=t=>{$('storeNote').textContent=t};
+try{const b=localStorage.getItem('bj-bet');if(b)$('bet').value=b}catch(e){}
+$('bet').onchange=()=>{try{localStorage.setItem('bj-bet',$('bet').value)}catch(e){}};
+
+const local={
+  load(){try{return JSON.parse(localStorage.getItem('bj-hands')||'[]')}catch(e){return []}},
+  save(a){try{localStorage.setItem('bj-hands',JSON.stringify(a))}catch(e){}},
+  async add(r){const a=this.load();r=Object.assign({id:'h'+Date.now()+Math.random().toString(36).slice(2,6)},r);a.unshift(r);this.save(a);this.cb(a);return r.id},
+  async del(id){const a=this.load().filter(h=>h.id!==id);this.save(a);this.cb(a)},
+  sub(cb){this.cb=cb;cb(this.load())}
+};
+function dbStore(db,uid){
+  const coll=db.collection('data/users/'+uid);
+  return{
+    async add(r){const ref=coll.doc();await ref.set(r);return ref.id},
+    async del(id){await coll.doc(id).delete()},
+    sub(cb){
+      const timer=setTimeout(()=>note("Your results can't be reached right now. They'll appear when the connection returns."),10000);
+      coll.orderBy('at','desc').limit(1000).onSnapshot(s=>{
+        if(!s.metadata.fromCache){clearTimeout(timer);note('Saved to your Claude account and private to you. Each hand you record appears on any device you open this page on.')}
+        cb(s.docs.map(d=>Object.assign({},d.data(),{id:d.id})));
+      },()=>{clearTimeout(timer);note("Your results couldn't be loaded. Reopen the page to try again.")});
+    }
+  };
+}
+
+let tt;
+function toast(t,err){$('toastTxt').textContent=t;$('toastUndo').hidden=!!err;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('toast').hidden=true},7000)}
+$('toastUndo').onclick=async()=>{const id=lastId;lastId=null;$('toast').hidden=true;if(id&&store)try{await store.del(id)}catch(e){}};
+
+$('outs').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-o]');if(!b||!store)return;
+  const o=b.dataset.o,bet=Math.max(0,parseFloat($('bet').value)||0),dbl=$('dbl').checked&&(o==='win'||o==='loss');
+  const net=o==='win'?bet*(dbl?2:1):o==='bj'?bet*(st.rules.bj||1.5):o==='loss'?-bet*(dbl?2:1):o==='sur'?-bet/2:0;
+  const rec={at:Date.now(),outcome:o,bet,doubled:dbl,net:Math.round(net*100)/100,dealer:st.d[0]?st.d[0].r:'',cards:st.y.map(c=>c.r).join(' '),advice:st.adv||''};
+  b.disabled=true;
+  try{lastId=await store.add(rec);toast(`Saved: ${OUT[o]}, ${fmt(rec.net)}`);$('newBtn').click()}
+  catch(err){toast(err&&err.code==='quota_exceeded'?'Storage is full. Delete some old hands to save new ones.':"Couldn't save that hand. Try again.",true)}
+  finally{b.disabled=false}
+});
+$('hist').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(b&&store)try{await store.del(b.dataset.del)}catch(err){toast("Couldn't delete that hand.",true)}});
+$('range').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;range=b.dataset.r;for(const x of $('range').children)x.classList.toggle('on',x===b);stats()});
+
+function stats(){
+  const today=new Date().toDateString();
+  shown=(range==='today'?hands.filter(h=>new Date(h.at).toDateString()===today):hands).slice().sort((a,b)=>a.at-b.at);
+  let w=0,p=0,l=0,net=0;
+  for(const h of shown){const o=h.outcome;if(o==='win'||o==='bj')w++;else if(o==='push')p++;else l++;net+=+h.net||0}
+  $('fNet').textContent=fmt(net);$('fNet').className=net>0?'pos':net<0?'neg':'';
+  $('fHands').textContent=shown.length;$('fWPL').textContent=`${w} · ${p} · ${l}`;
+  $('fRate').textContent=w+l?Math.round(100*w/(w+l))+'%':'–';
+  drawSpark();
+  const recent=shown.slice(-15).reverse();
+  $('hist').innerHTML=recent.length?recent.map(h=>{const n=+h.net||0;
+    return `<li><span class="ho">${esc(OUT[h.outcome]||h.outcome)}${h.doubled?' (doubled)':''}</span><span class="hc">${h.cards?esc(h.cards)+' vs '+esc(h.dealer||'?'):'No cards entered'}${h.advice?' · advice: '+esc(h.advice):''}</span><b class="${n>0?'pos':n<0?'neg':''}">${esc(fmt(n))}</b><button data-del="${esc(h.id)}" aria-label="Delete this hand">×</button></li>`}).join('')
+    :`<li class="none">No hands recorded ${range==='today'?'today':'yet'}. After each hand, tap how it ended.</li>`;
+}
+function drawSpark(){
+  const svg=$('spark'),W=svg.clientWidth||300,H=90;
+  if(shown.length<2){svg.innerHTML='';svg.style.display='none';return}
+  svg.style.display='';svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  let c=0;const pts=[0,...shown.map(h=>c+=(+h.net||0))];
+  const mn=Math.min(0,...pts),mx=Math.max(0,...pts),rg=mx-mn||1;
+  const x=i=>4+i*(W-8)/(pts.length-1),y=v=>8+(mx-v)*(H-16)/rg,z=y(0);
+  svg.innerHTML=`<line x1="0" x2="${W}" y1="${z}" y2="${z}" stroke="var(--dim)" stroke-dasharray="3 4"/><text x="4" y="${z>H/2?z-6:z+16}" fill="var(--dim)" font-size="13">Break-even</text><polyline fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/>`;
+}
+const sparkRO=new ResizeObserver(drawSpark);sparkRO.observe($('spark'));
+
+(async()=>{
+  let s=null;
+  try{if(window.claude?.use){const [db,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);const uid=db&&u?await u.id():null;if(uid)s=dbStore(db,uid)}}catch(e){}
+  if(!s){s=local;note('Saved on this device only.')}
+  store=s;$('outs').classList.remove('off');s.sub(a=>{hands=a;stats()});
+})();
+
 render();
+stats();
 }
 </script>
 </body>
