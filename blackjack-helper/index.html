@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blackjack helper</title>
-<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or take a photo of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -55,7 +55,12 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .row button{flex:1 1 120px}
 .scan{background:var(--red);color:#fff;font-weight:800;font-size:18px;min-height:56px;width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:10px}
 .scan svg{width:24px;height:24px}
-.scan[disabled]{opacity:.6;cursor:wait}
+.scan[disabled],.shot[disabled]{opacity:.6;cursor:wait}
+.scanrow{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px;margin-top:14px}
+.scanrow .scan{margin-top:0}
+.shot{background:var(--card);color:var(--cink);font-weight:800;font-size:16px;min-height:56px;line-height:1.15;padding:0 8px}
+.rshot{background:var(--card);color:var(--cink);font-weight:800;padding:0 16px;margin-top:12px}
+#rStatus{margin-top:8px;color:var(--dim);font-size:15px;min-height:0}
 #status{min-height:24px;margin-top:8px;color:var(--dim);font-size:15px}
 .tog{display:grid;grid-template-columns:1fr 1fr;background:var(--bg2);border-radius:12px;padding:4px;margin-top:14px}
 .tog button{background:transparent;color:var(--dim);font-weight:600}
@@ -129,12 +134,16 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <div class="vnote" id="vNote"></div>
   </div>
 
-  <button class="scan" id="scanBtn" hidden>
+  <div class="scanrow" id="scanRow" hidden>
+  <button class="scan" id="scanBtn">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-    <span>Scan screen with camera</span>
+    <span>Scan with camera</span>
   </button>
+  <button class="shot" id="shotBtn">Use a screenshot</button>
+  </div>
   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
-  <p class="tips" id="tips" hidden>For the best read: hold the phone square to the screen, fill the photo with the table, and tilt slightly to avoid glare.</p>
+  <input type="file" id="shot" accept="image/*" hidden>
+  <p class="tips" id="tips" hidden>Playing on this phone? Take a screenshot of the game and tap "Use a screenshot". Playing on a computer? Scan it with the camera, held square to the screen, close enough to fill the photo, and tilted slightly to avoid glare.</p>
   <div id="status"></div>
   <div class="editbar" id="editBar" hidden><span id="editTxt"></span><button id="rmBtn">Remove card</button><button id="cancelBtn">Cancel</button></div>
 
@@ -192,6 +201,9 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
       <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
   </div>
   <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. The defaults match most online tables. 4 decks plays the same as 6 or 8.</p>
+  <button class="rshot" id="rulesBtn" hidden>Set rules from a screenshot of the game's rules</button>
+  <input type="file" id="rulesShot" accept="image/*" multiple hidden>
+  <div id="rStatus"></div>
 </div>
 
 <div class="band">
@@ -390,7 +402,7 @@ async function shrink(file){
   return await new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
 }
 
-const PROMPT=`This photo was taken with a phone pointed at a computer or tablet screen showing an online blackjack game. Read the cards with great care.
+const PROMPT=`This image is either a screenshot of an online blackjack game or a photo taken with a phone pointed at a screen showing one. Read the cards with great care.
 Read each card from its corner index (rank and suit symbol), and use the number of suit pips in the middle to confirm number cards. Common mistakes to avoid: 6 vs 9 (check which way up the card is), 3 vs 8, 5 vs 6, 7 vs 1, 10 vs J/Q/K, overlapping cards hiding each other, and cards blurred by moire or glare.
 - "dealer": the dealer's face-up cards, usually at the top of the table. Skip face-down cards.
 - "player": the cards of the player's hand, usually at the bottom. If there are several hands after a split, give only the active or highlighted one.
@@ -423,10 +435,12 @@ function check(out){
 const list=a=>a.map(c=>c.r).join(' + ')||'none';
 
 $('scanBtn').onclick=()=>$('cam').click();
-$('cam').onchange=async()=>{
-  const f=$('cam').files[0];$('cam').value='';if(!f||!sample)return;
+$('shotBtn').onclick=()=>$('shot').click();
+for(const id of ['cam','shot'])$(id).onchange=()=>{const f=$(id).files[0];$(id).value='';if(f)scan(f)};
+async function scan(f){
+  if(!sample)return;
   const btn=$('scanBtn'),stt=$('status');
-  btn.disabled=true;stt.textContent='Reading the cards…';
+  btn.disabled=$('shotBtn').disabled=true;stt.textContent='Reading the cards…';
   try{
     const img=await shrink(f);
     let r=check(await read(img));
@@ -444,14 +458,43 @@ $('cam').onchange=async()=>{
     stt.textContent=`Read: dealer ${st.d[0]?st.d[0].r:'?'}, you ${list(st.y)}.`+(r.note?' '+r.note:'');
   }catch(e){
     stt.textContent=e&&e.code==='rate_limited'?'Too many scans in a row. Wait a minute or tap the cards in.':e&&e.code==='not_granted'?'Card reading is turned off for this page. Tap the cards in instead.':"Couldn't read the photo. Tap the cards in instead.";
-    if(e&&e.code==='not_granted'){btn.hidden=true;$('tips').hidden=true}
-  }finally{btn.disabled=false}
+    if(e&&e.code==='not_granted'){$('scanRow').hidden=true;$('tips').hidden=true}
+  }finally{btn.disabled=$('shotBtn').disabled=false}
+}
+
+// Table rules from screenshots of the game's rules or help page.
+const RPROMPT=`These images are screenshots or photos of an online blackjack game's rules, help or info page (there may be several pages). Find these table rules:
+- "decks": the number of decks used (a number), or null if not stated.
+- "dealer_hits_soft_17": true if the dealer hits soft 17, false if the dealer stands on all 17s (including soft 17), null if not stated.
+- "double_after_split": true if you may double after splitting, false if not, null if not stated.
+- "surrender": true if (late) surrender is offered, false if it says there is no surrender, null if not stated.
+- "blackjack_pays": "3:2" or "6:5" as stated, or null.
+Only report what the text actually says; don't assume typical rules.
+Reply with JSON only: {"game":"name of the game if shown","decks":null,"dealer_hits_soft_17":null,"double_after_split":null,"surrender":null,"blackjack_pays":null,"note":"one short sentence about anything unusual, else empty"}`;
+$('rulesBtn').onclick=()=>$('rulesShot').click();
+$('rulesShot').onchange=async()=>{
+  const fs=[...$('rulesShot').files].slice(0,4);$('rulesShot').value='';if(!fs.length||!sample)return;
+  const btn=$('rulesBtn'),out=$('rStatus');btn.disabled=true;out.textContent='Reading the rules…';
+  try{
+    const imgs=[];for(const f of fs)imgs.push(await shrink(f));
+    const o={images:imgs,modelTier:'complex'};
+    let r;try{r=await sample.json(RPROMPT,o)}catch(e){if(e&&e.code)throw e;const t=await sample(RPROMPT,o);r=JSON.parse((t.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
+    r=r||{};const set=[],miss=[];
+    const put=(id,v,label)=>{if(v===null||v===undefined){miss.push(label);return}$(id).value=String(v);$(id).onchange();set.push(label+': '+$(id).selectedOptions[0].textContent)};
+    const dk=Number(r.decks);put('rDecks',dk>0?(dk>=3?6:dk):null,'decks');
+    put('rH17',typeof r.dealer_hits_soft_17==='boolean'?+r.dealer_hits_soft_17:null,'soft 17');
+    put('rDAS',typeof r.double_after_split==='boolean'?+r.double_after_split:null,'double after split');
+    put('rSur',typeof r.surrender==='boolean'?+r.surrender:null,'surrender');
+    const bj=String(r.blackjack_pays||'');put('rBJ',bj.includes('6')?1.2:bj.includes('3')?1.5:null,'blackjack payout');
+    out.textContent=(r.game?String(r.game)+'. ':'')+(set.length?'Set '+set.join(', ')+'.':'No rules found in that image.')+(miss.length&&set.length?' Not stated, so left as they were: '+miss.join(', ')+'.':'')+(r.note?' '+String(r.note):'')+(bj.includes('6')?' This table pays 6 to 5 for blackjack, which costs you far more than good play saves; a 3 to 2 table is better.':'');
+  }catch(e){out.textContent=e&&e.code==='rate_limited'?'Too many reads in a row. Wait a minute and try again.':"Couldn't read the rules. Set them by hand above."}
+  finally{btn.disabled=false}
 };
 
 (async()=>{try{
   const s=await window.claude?.use?.('sample');if(!s)return;
   const lim=await s.limits?.();if(lim&&!lim.images)return;
-  sample=s;$('scanBtn').hidden=false;$('tips').hidden=false;
+  sample=s;$('scanRow').hidden=false;$('tips').hidden=false;$('rulesBtn').hidden=false;
 }catch(e){}})();
 
 // Results: one private db document per hand (data/users/<id>), or this device only if db is unavailable.
