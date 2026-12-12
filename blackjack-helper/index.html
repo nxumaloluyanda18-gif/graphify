@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blackjack helper</title>
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or take a photo of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen table rules.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#0d5a3c,#062a1c);--bg2:light-dark(#0a4a31,#04200f);--ink:#f4f1ea;--dim:light-dark(#bfe0cf,#9cc4ae);--card:#fffdf8;--cink:#16130f;--red:#c8102e;--line:light-dark(#2f7d5c,#174a33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:18px max(16px,4vw);max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px}
+h1{font:800 clamp(28px,8vw,40px)/1.05 "Bodoni Moda",Georgia,serif;margin:0}
+h2{font:800 24px/1.1 "Bodoni Moda",Georgia,serif;margin:0 0 10px}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--dim);padding:0 14px;font-weight:600}
+.table{background:radial-gradient(ellipse at 50% 0%,light-dark(#13704b,#0b3d28),var(--bg2) 75%);border-radius:0 0 50% 50%/0 0 60px 60px;padding-bottom:34px}
+.zone{border:1.5px dashed var(--line);border-radius:16px;padding:10px 12px 12px;margin-top:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.zone.on{border:2px solid #fff;background:rgba(255,255,255,.06)}
+.zh{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;color:var(--dim);font-size:15px}
+.zh b{color:var(--ink);font-size:17px}
+.cards{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;min-height:92px;align-items:center}
+.c{width:62px;height:88px;background:var(--card);color:var(--cink);border-radius:8px;box-shadow:0 3px 0 rgba(0,0,0,.25),0 6px 14px rgba(0,0,0,.25);position:relative;font-weight:800;border:0;padding:0}
+.c.r{color:var(--red)}
+.c .t{position:absolute;left:6px;top:4px;font-size:18px;line-height:1;text-align:center}
+.c .t small{display:block;font-size:14px}
+.c .m{position:absolute;inset:0;display:grid;place-items:center;font-size:30px}
+.empty{color:var(--dim);font-size:15px}
+.verdict{background:var(--card);color:var(--cink);border-radius:18px;padding:16px 18px;margin-top:-22px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.vw{font:800 clamp(44px,13vw,64px)/1 Figtree,system-ui,sans-serif;letter-spacing:-.01em;margin:2px 0 6px}
+.vs{font-size:16px;color:#4a453e}
+.vs b{color:var(--cink)}
+.vnote{margin-top:8px;font-size:15px;background:#f1ece2;border-radius:10px;padding:8px 10px}
+.vnote:empty{display:none}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.k{background:var(--card);color:var(--cink);font-weight:800;font-size:22px;min-height:56px;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.k small{display:block;font-size:11px;font-weight:600;color:#6b655c;line-height:1}
+.k:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row button{flex:1 1 120px}
+.scan{background:var(--red);color:#fff;font-weight:800;font-size:18px;min-height:56px;width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:10px}
+.scan svg{width:24px;height:24px}
+.scan[disabled]{opacity:.6;cursor:wait}
+#status{min-height:24px;margin-top:8px;color:var(--dim);font-size:15px}
+.tog{display:grid;grid-template-columns:1fr 1fr;background:var(--bg2);border-radius:12px;padding:4px;margin-top:14px}
+.tog button{background:transparent;color:var(--dim);font-weight:600}
+.tog button.on{background:var(--ink);color:var(--cink)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.rules label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:15px;color:var(--dim)}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg2);color:var(--ink);padding:0 10px}
+.chartwrap{overflow-x:auto;margin-top:8px}
+table{border-collapse:separate;border-spacing:2px;font-size:13px;width:100%;min-width:360px}
+th{font-weight:600;color:var(--dim);padding:3px 2px}
+td{text-align:center;font-weight:800;padding:4px 0;border-radius:4px;color:#16130f}
+td.H{background:#f4f1ea}td.S{background:#f2c94c}td.D,td.Ds{background:#6fcf97}td.P{background:#56ccf2}td.R{background:#ff8a8a}
+td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--dim);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.fine{font-size:14px;color:var(--dim);border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.fine p{margin:0 0 8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="table">
+<div class="band">
+  <header>
+    <h1>Blackjack helper</h1>
+    <button class="ghost" id="newBtn">New hand</button>
+  </header>
+
+  <div class="zone on" id="zDealer">
+    <div class="zh"><span>Dealer upcard</span><b id="dTot"></b></div>
+    <div class="cards" id="dCards"></div>
+  </div>
+  <div class="zone" id="zYou">
+    <div class="zh"><span>Your hand</span><b id="yTot"></b></div>
+    <div class="cards" id="yCards"></div>
+  </div>
+</div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <div class="verdict" aria-live="polite">
+    <div class="vw" id="vWord">Waiting</div>
+    <div class="vs" id="vSub">Add the dealer's upcard and your two cards.</div>
+    <div class="vnote" id="vNote"></div>
+  </div>
+
+  <button class="scan" id="scanBtn" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    <span>Scan screen with camera</span>
+  </button>
+  <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+  <div id="status"></div>
+
+  <div class="tog" role="group" aria-label="Add cards to">
+    <button id="tDealer" class="on">Dealer</button>
+    <button id="tYou">You</button>
+  </div>
+  <div class="keys" id="keys"></div>
+  <div class="row">
+    <button class="ghost" id="undoBtn">Undo last card</button>
+    <button class="ghost" id="clrYou">Clear my cards</button>
+  </div>
+</div>
+
+<div class="band">
+  <h2>Table rules</h2>
+  <div class="rules">
+    <label for="rH17">Dealer on soft 17
+      <select id="rH17"><option value="0">Stands (S17)</option><option value="1">Hits (H17)</option></select></label>
+    <label for="rDAS">Double after split
+      <select id="rDAS"><option value="1">Allowed</option><option value="0">Not allowed</option></select></label>
+    <label for="rSur">Surrender
+      <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
+  </div>
+  <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. These defaults match most 6- and 8-deck online tables.</p>
+</div>
+
+<div class="band">
+  <h2>Strategy chart</h2>
+  <div class="legend">
+    <span><i style="background:#f4f1ea"></i>H hit</span><span><i style="background:#f2c94c"></i>S stand</span><span><i style="background:#6fcf97"></i>D double (Ds: else stand)</span><span><i style="background:#56ccf2"></i>P split</span><span><i style="background:#ff8a8a"></i>R surrender</span>
+  </div>
+  <div class="chartwrap"><table id="chart"></table></div>
+</div>
+
+<div class="band">
+  <div class="fine">
+    <p>Basic strategy brings the house edge down to about 0.5%, but you still lose money over time. Computer-dealt games reshuffle after every hand, so card counting doesn't help.</p>
+    <p>Many online casinos ban assistance tools in their terms. Set limits and play only what you can afford to lose.</p>
+  </div>
+</div>
+
+<script>
+{
+const RANKS=['A','2','3','4','5','6','7','8','9','10'];
+const SUITS=['♠','♥','♦','♣'];
+const val=r=>r==='A'?11:+r;
+let st={d:[],y:[],target:'d',rules:{h17:0,das:1,sur:0}};
+try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
+
+const $=id=>document.getElementById(id);
+
+function total(cards){
+  let t=0,a=0;for(const c of cards){if(c==='A'){a++;t+=1}else t+=+c}
+  const soft=a>0&&t+10<=21;return{t:soft?t+10:t,soft};
+}
+
+// Basic strategy for 4–8 decks, dealer peeks for blackjack.
+function decide(cards,up,R){
+  const two=cards.length===2;
+  const {t,soft}=total(cards);
+  const canSplit=two&&val(cards[0])===val(cards[1]);
+  const pv=canSplit?val(cards[0]):0;
+  if(canSplit){
+    let p=false;
+    if(pv===11||pv===8)p=true;
+    else if(pv===9)p=[2,3,4,5,6,8,9].includes(up);
+    else if(pv===7)p=up<=7;
+    else if(pv===6)p=R.das?up<=6:(up>=3&&up<=6);
+    else if(pv===4)p=R.das&&(up===5||up===6);
+    else if(pv===3||pv===2)p=R.das?up<=7:(up>=4&&up<=7);
+    if(pv===8&&R.h17&&up===11)return 'Rp';
+    if(p)return 'P';
+  }
+  if(!soft){
+    if(t===16&&up>=9)return 'Rh';
+    if(t===15&&(up===10||(R.h17&&up===11)))return 'Rh';
+    if(t===17&&R.h17&&up===11)return 'Rs';
+  }
+  if(soft&&t>=13){
+    if(t>=20)return 'S';
+    if(t===19)return R.h17&&up===6?'Ds':'S';
+    if(t===18){if(up>=3&&up<=6)return 'Ds';if(up===2)return R.h17?'Ds':'S';if(up<=8)return 'S';return 'H'}
+    if(t===17)return up>=3&&up<=6?'D':'H';
+    if(t>=15)return up>=4&&up<=6?'D':'H';
+    return up>=5&&up<=6?'D':'H';
+  }
+  if(soft)return 'H';
+  if(t>=17)return 'S';
+  if(t>=13)return up<=6?'S':'H';
+  if(t===12)return up>=4&&up<=6?'S':'H';
+  if(t===11)return up===11&&!R.h17?'H':'D';
+  if(t===10)return up<=9?'D':'H';
+  if(t===9)return up>=3&&up<=6?'D':'H';
+  return 'H';
+}
+
+const NAMES={H:'Hit',S:'Stand',D:'Double',P:'Split',R:'Surrender'};
+const COLORS={H:'#c8102e',S:'#1d3557',D:'#0b7a4b',P:'#0a6c94',R:'#7a1f5c'};
+
+function resolve(code,cards,R){
+  const two=cards.length===2,sur=R.sur&&two;
+  const m={D:['D','H'],Ds:['D','S'],Rh:['R','H'],Rs:['R','S'],Rp:['R','P']}[code];
+  if(!m)return{act:code};
+  const ok=m[0]==='D'?two:sur;
+  return ok?{act:m[0],alt:m[1]}:{act:m[1]};
+}
+
+function cardHTML(r,i,who){
+  const s=SUITS[(i+(who==='d'?1:0))%4],red=s==='♥'||s==='♦';
+  return `<button class="c${red?' r':''}" data-who="${who}" data-i="${i}" aria-label="Remove ${r}"><span class="t">${r}<small>${s}</small></span><span class="m">${s}</span></button>`;
+}
+
+function render(){
+  $('dCards').innerHTML=st.d.length?st.d.map((r,i)=>cardHTML(r,i,'d')).join(''):'<span class="empty">Tap here, then a card below</span>';
+  $('yCards').innerHTML=st.y.length?st.y.map((r,i)=>cardHTML(r,i,'y')).join(''):'<span class="empty">Tap here, then your cards below</span>';
+  $('zDealer').classList.toggle('on',st.target==='d');$('zYou').classList.toggle('on',st.target==='y');
+  $('tDealer').classList.toggle('on',st.target==='d');$('tYou').classList.toggle('on',st.target==='y');
+  $('dTot').textContent=st.d.length?(st.d[0]==='A'?'Ace':st.d[0]):'';
+  const yt=total(st.y);
+  $('yTot').textContent=st.y.length?(yt.soft?'Soft ':'')+yt.t:'';
+  verdict();chart();
+}
+
+function verdict(){
+  const w=$('vWord'),s=$('vSub'),n=$('vNote');n.textContent='';
+  const up=st.d.length?val(st.d[0]):0;
+  const {t,soft}=total(st.y);
+  w.style.color='#16130f';
+  if(!up||st.y.length<2){
+    w.textContent='Waiting';
+    s.textContent=!up?"Add the dealer's upcard and your two cards.":'Add your cards (at least two).';
+    if(up===11)n.textContent="Dealer shows an ace: don't take insurance or even money.";
+    return;
+  }
+  if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}. Start a new hand.`;return}
+  if(t===21&&st.y.length===2&&val(st.y[0])+val(st.y[1])===21){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)n.textContent="Don't take even money.";return}
+  const code=decide(st.y,up,st.rules);
+  const r=resolve(code,st.y,st.rules);
+  w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];
+  const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
+  const kind=pair?`Pair of ${st.y[0]==='A'?'aces':st.y[0]+'s'}`:(soft?'Soft ':'Hard ')+t;
+  s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0]==='A'?'ace':st.d[0]}</b>`;
+  const notes=[];
+  if(r.alt)notes.push(`If the game doesn't let you ${NAMES[r.act].toLowerCase()} here, ${NAMES[r.alt].toLowerCase()}.`);
+  if(r.act==='P')notes.push('Play each new hand on its own: clear your cards and enter the first hand.');
+  if(up===11)notes.push("Don't take insurance or even money.");
+  n.textContent=notes.join(' ');
+}
+
+function chart(){
+  const ups=[2,3,4,5,6,7,8,9,10,11],R=st.rules;
+  const up=st.d.length?val(st.d[0]):0;
+  const yt=total(st.y),pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
+  const rows=[];
+  const cell=(code,isCur)=>{const k=code[0]==='R'?'R':code;return `<td class="${k}${isCur?' cur':''}">${code[0]==='R'?'R':code}</td>`};
+  const hd=`<tr><th></th>${ups.map(u=>`<th>${u===11?'A':u}</th>`).join('')}</tr>`;
+  rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:6px">Hard totals</th></tr>`,hd);
+  const hardHand={5:['2','3'],6:['2','4'],7:['2','5'],8:['2','6'],9:['2','7'],10:['2','8'],11:['2','9'],12:['10','2'],13:['10','3'],14:['10','4'],15:['10','5'],16:['10','6'],17:['10','7']};
+  for(let t=5;t<=17;t++){const curRow=st.y.length>=2&&!pair&&!yt.soft&&(yt.t===t||(t===17&&yt.t>17)||(t===5&&yt.t<5));
+    rows.push(`<tr><th>${t===17?'17+':t}</th>${ups.map(u=>cell(decide(hardHand[t],u,R),curRow&&u===up)).join('')}</tr>`)}
+  rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:10px">Soft totals</th></tr>`,hd);
+  for(let x=2;x<=9;x++){const curRow=st.y.length>=2&&!pair&&yt.soft&&yt.t===11+x;
+    rows.push(`<tr><th>A,${x}</th>${ups.map(u=>cell(decide(['A',''+x],u,R),curRow&&u===up)).join('')}</tr>`)}
+  rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:10px">Pairs</th></tr>`,hd);
+  for(const p of ['A','10','9','8','7','6','5','4','3','2']){const curRow=pair&&val(st.y[0])===val(p);
+    rows.push(`<tr><th>${p},${p}</th>${ups.map(u=>cell(decide([p,p],u,R),curRow&&u===up)).join('')}</tr>`)}
+  $('chart').innerHTML=rows.join('');
+}
+
+function add(r){
+  if(st.target==='d'){st.d=[r];st.target='y'}
+  else st.y.push(r);
+  render();
+}
+
+$('keys').innerHTML=RANKS.map(r=>`<button class="k" data-r="${r}">${r}${r==='10'?'<small>J Q K</small>':''}</button>`).join('');
+$('keys').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)add(b.dataset.r)});
+const setT=t=>{st.target=t;render()};
+$('tDealer').onclick=()=>setT('d');$('tYou').onclick=()=>setT('y');
+$('zDealer').addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.d.splice(+c.dataset.i,1);st.target='d';render()}else setT('d')});
+$('zYou').addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.y.splice(+c.dataset.i,1);st.target='y';render()}else setT('y')});
+$('newBtn').onclick=()=>{st.d=[];st.y=[];st.target='d';$('status').textContent='';render()};
+$('clrYou').onclick=()=>{st.y=[];st.target='y';render()};
+$('undoBtn').onclick=()=>{if(st.y.length&&st.target==='y')st.y.pop();else if(st.d.length&&!st.y.length)st.d.pop();else if(st.y.length)st.y.pop();else st.d.pop();render()};
+
+const ruleIds={rH17:'h17',rDAS:'das',rSur:'sur'};
+for(const [id,k] of Object.entries(ruleIds)){
+  $(id).value=String(st.rules[k]);
+  $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
+}
+
+// Camera scan: phone camera via file input, cards read by Claude.
+let sample=null;
+const norm=r=>{r=String(r||'').toUpperCase().trim();if(r==='T'||r==='J'||r==='Q'||r==='K'||r==='10')return '10';if(r==='A'||r==='ACE')return 'A';return /^[2-9]$/.test(r)?r:null};
+
+async function shrink(file){
+  const bmp=await createImageBitmap(file);
+  const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+  const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+  return await new Promise(res=>cv.toBlob(res,'image/jpeg',0.85));
+}
+
+const PROMPT=`This photo was taken with a phone pointed at a computer or tablet screen showing an online blackjack game. Read the cards.
+- "dealer": the dealer's face-up card(s), usually at the top of the table. Ignore face-down cards.
+- "player": the cards in the player's hand, usually at the bottom. If there are several hands (after a split), give only the active or highlighted hand.
+Use ranks only: A, 2, 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K.
+Reply with JSON only, no other text: {"dealer":["..."],"player":["..."],"note":"one short sentence if anything was unclear, else empty"}
+If the cards can't be read (glare, blur, no game visible), return empty arrays and say why in note.`;
+
+$('scanBtn').onclick=()=>$('cam').click();
+$('cam').onchange=async()=>{
+  const f=$('cam').files[0];$('cam').value='';if(!f||!sample)return;
+  const btn=$('scanBtn'),stt=$('status');
+  btn.disabled=true;stt.textContent='Reading the cards…';
+  try{
+    const img=await shrink(f);
+    let out;
+    try{out=await sample.json(PROMPT,{images:[img],modelTier:'default'})}
+    catch(e){if(e&&e.code)throw e;const r=await sample(PROMPT,{images:[img],modelTier:'default'});out=JSON.parse((r.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
+    const d=(out.dealer||[]).map(norm).filter(Boolean),y=(out.player||[]).map(norm).filter(Boolean);
+    if(!d.length&&!y.length){stt.textContent="Couldn't read the cards"+(out.note?': '+out.note:'.')+' Try again with less glare, or tap them in.';return}
+    if(d.length)st.d=[d[0]];if(y.length)st.y=y;
+    st.target=st.d.length?'y':'d';render();
+    stt.textContent=`Read: dealer ${d[0]||'?'}, you ${y.join(' + ')||'?'}. Check them, and tap a card to remove it if it's wrong.`+(out.note?' ('+out.note+')':'');
+  }catch(e){
+    stt.textContent=e&&e.code==='rate_limited'?'Too many scans in a row. Wait a minute or tap the cards in.':e&&e.code==='not_granted'?'Card reading is turned off for this page. Tap the cards in instead.':"Couldn't read the photo. Tap the cards in instead.";
+    if(e&&e.code==='not_granted')btn.hidden=true;
+  }finally{btn.disabled=false}
+};
+
+(async()=>{try{
+  const s=await window.claude?.use?.('sample');if(!s)return;
+  const lim=await s.limits?.();if(lim&&!lim.images)return;
+  sample=s;$('scanBtn').hidden=false;
+}catch(e){}})();
+
+render();
+}
+</script>
+</body>
+</html>
