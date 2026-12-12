@@ -29,6 +29,13 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .cards{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;min-height:92px;align-items:center}
 .c{width:62px;height:88px;background:var(--card);color:var(--cink);border-radius:8px;box-shadow:0 3px 0 rgba(0,0,0,.25),0 6px 14px rgba(0,0,0,.25);position:relative;font-weight:800;border:0;padding:0}
 .c.r{color:var(--red)}
+.c.low{box-shadow:0 0 0 3px #f2c94c,0 6px 14px rgba(0,0,0,.25)}
+.c.low::after{content:"?";position:absolute;right:-8px;top:-8px;width:22px;height:22px;border-radius:50%;background:#f2c94c;color:#16130f;font-size:14px;display:grid;place-items:center}
+.c.sel{box-shadow:0 0 0 3px #fff,0 6px 14px rgba(0,0,0,.25)}
+.editbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--card);color:var(--cink);border-radius:12px;padding:8px 10px;margin-top:14px;font-weight:600}
+.editbar span{flex:1 1 160px}
+.editbar button{padding:0 14px;background:#f1ece2;color:var(--cink);font-weight:600}
+.tips{font-size:14px;color:var(--dim);margin:6px 0 0}
 .c .t{position:absolute;left:6px;top:4px;font-size:18px;line-height:1;text-align:center}
 .c .t small{display:block;font-size:14px}
 .c .m{position:absolute;inset:0;display:grid;place-items:center;font-size:30px}
@@ -39,6 +46,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .vs b{color:var(--cink)}
 .vnote{margin-top:8px;font-size:15px;background:#f1ece2;border-radius:10px;padding:8px 10px}
 .vnote:empty{display:none}
+.vnote.warn{background:#fff1c2;border:1.5px solid #e0b000}
 .keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
 .k{background:var(--card);color:var(--cink);font-weight:800;font-size:22px;min-height:56px;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
 .k small{display:block;font-size:11px;font-weight:600;color:#6b655c;line-height:1}
@@ -99,7 +107,9 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <span>Scan screen with camera</span>
   </button>
   <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+  <p class="tips" id="tips" hidden>For the best read: hold the phone square to the screen, fill the photo with the table, and tilt slightly to avoid glare.</p>
   <div id="status"></div>
+  <div class="editbar" id="editBar" hidden><span id="editTxt"></span><button id="rmBtn">Remove card</button><button id="cancelBtn">Cancel</button></div>
 
   <div class="tog" role="group" aria-label="Add cards to">
     <button id="tDealer" class="on">Dealer</button>
@@ -143,16 +153,18 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
 <script>
 {
 const RANKS=['A','2','3','4','5','6','7','8','9','10'];
-const SUITS=['♠','♥','♦','♣'];
-const val=r=>r==='A'?11:+r;
-let st={d:[],y:[],target:'d',rules:{h17:0,das:1,sur:0}};
+const SUIT={S:'♠',H:'♥',D:'♦',C:'♣'};
+const DEF=['♠','♥','♦','♣'];
+const rk=c=>c.r??c;
+const val=c=>rk(c)==='A'?11:+rk(c);
+let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{h17:0,das:1,sur:0}};
 try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
 
 const $=id=>document.getElementById(id);
 
 function total(cards){
-  let t=0,a=0;for(const c of cards){if(c==='A'){a++;t+=1}else t+=+c}
-  const soft=a>0&&t+10<=21;return{t:soft?t+10:t,soft};
+  let t=0,a=0;for(const c of cards){const r=rk(c);if(r==='A'){a++;t+=1}else t+=+r}
+  const soft=a>0&&t+10<=21;return{t:soft?t+10:t,soft,raw:t};
 }
 
 // Basic strategy for 4–8 decks, dealer peeks for blackjack.
@@ -206,46 +218,51 @@ function resolve(code,cards,R){
   return ok?{act:m[0],alt:m[1]}:{act:m[1]};
 }
 
-function cardHTML(r,i,who){
-  const s=SUITS[(i+(who==='d'?1:0))%4],red=s==='♥'||s==='♦';
-  return `<button class="c${red?' r':''}" data-who="${who}" data-i="${i}" aria-label="Remove ${r}"><span class="t">${r}<small>${s}</small></span><span class="m">${s}</span></button>`;
+function cardHTML(c,i,who){
+  const s=c.s||DEF[(i+(who==='d'?1:0))%4],red=s==='♥'||s==='♦';
+  const sel=st.edit&&st.edit.who===who&&st.edit.i===i;
+  return `<button class="c${red?' r':''}${c.low?' low':''}${sel?' sel':''}" data-who="${who}" data-i="${i}" aria-label="Change ${c.r}${c.low?', unsure':''}"><span class="t">${c.r}<small>${s}</small></span><span class="m">${s}</span></button>`;
 }
 
 function render(){
-  $('dCards').innerHTML=st.d.length?st.d.map((r,i)=>cardHTML(r,i,'d')).join(''):'<span class="empty">Tap here, then a card below</span>';
-  $('yCards').innerHTML=st.y.length?st.y.map((r,i)=>cardHTML(r,i,'y')).join(''):'<span class="empty">Tap here, then your cards below</span>';
-  $('zDealer').classList.toggle('on',st.target==='d');$('zYou').classList.toggle('on',st.target==='y');
+  $('dCards').innerHTML=st.d.length?st.d.map((c,i)=>cardHTML(c,i,'d')).join(''):'<span class="empty">Tap here, then a card below</span>';
+  $('yCards').innerHTML=st.y.length?st.y.map((c,i)=>cardHTML(c,i,'y')).join(''):'<span class="empty">Tap here, then your cards below</span>';
+  $('zDealer').classList.toggle('on',!st.edit&&st.target==='d');$('zYou').classList.toggle('on',!st.edit&&st.target==='y');
   $('tDealer').classList.toggle('on',st.target==='d');$('tYou').classList.toggle('on',st.target==='y');
-  $('dTot').textContent=st.d.length?(st.d[0]==='A'?'Ace':st.d[0]):'';
+  $('dTot').textContent=st.d.length?(st.d[0].r==='A'?'Ace':st.d[0].r):'';
   const yt=total(st.y);
   $('yTot').textContent=st.y.length?(yt.soft?'Soft ':'')+yt.t:'';
+  $('editBar').hidden=!st.edit;
+  if(st.edit)$('editTxt').textContent=`Pick the right rank for ${st.edit.who==='d'?"the dealer's card":'your card'}`;
   verdict();chart();
 }
 
 function verdict(){
-  const w=$('vWord'),s=$('vSub'),n=$('vNote');n.textContent='';
+  const w=$('vWord'),s=$('vSub'),n=$('vNote');
+  const notes=st.warn?[st.warn]:[];
+  n.classList.toggle('warn',!!st.warn);
+  const show=()=>{n.textContent=notes.join(' ')};
   const up=st.d.length?val(st.d[0]):0;
   const {t,soft}=total(st.y);
   w.style.color='#16130f';
   if(!up||st.y.length<2){
     w.textContent='Waiting';
     s.textContent=!up?"Add the dealer's upcard and your two cards.":'Add your cards (at least two).';
-    if(up===11)n.textContent="Dealer shows an ace: don't take insurance or even money.";
-    return;
+    if(up===11)notes.push("Dealer shows an ace: don't take insurance or even money.");
+    return show();
   }
-  if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}. Start a new hand.`;return}
-  if(t===21&&st.y.length===2&&val(st.y[0])+val(st.y[1])===21){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)n.textContent="Don't take even money.";return}
+  if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}. Start a new hand.`;return show()}
+  if(t===21&&st.y.length===2){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)notes.push("Don't take even money.");return show()}
   const code=decide(st.y,up,st.rules);
   const r=resolve(code,st.y,st.rules);
   w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];
   const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
-  const kind=pair?`Pair of ${st.y[0]==='A'?'aces':st.y[0]+'s'}`:(soft?'Soft ':'Hard ')+t;
-  s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0]==='A'?'ace':st.d[0]}</b>`;
-  const notes=[];
+  const kind=pair?`Pair of ${st.y[0].r==='A'?'aces':st.y[0].r+'s'}`:(soft?'Soft ':'Hard ')+t;
+  s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0].r==='A'?'ace':st.d[0].r}</b>`;
   if(r.alt)notes.push(`If the game doesn't let you ${NAMES[r.act].toLowerCase()} here, ${NAMES[r.alt].toLowerCase()}.`);
   if(r.act==='P')notes.push('Play each new hand on its own: clear your cards and enter the first hand.');
   if(up===11)notes.push("Don't take insurance or even money.");
-  n.textContent=notes.join(' ');
+  show();
 }
 
 function chart(){
@@ -253,7 +270,7 @@ function chart(){
   const up=st.d.length?val(st.d[0]):0;
   const yt=total(st.y),pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
   const rows=[];
-  const cell=(code,isCur)=>{const k=code[0]==='R'?'R':code;return `<td class="${k}${isCur?' cur':''}">${code[0]==='R'?'R':code}</td>`};
+  const cell=(code,isCur)=>{const k=code[0]==='R'?'R':code;return `<td class="${k}${isCur?' cur':''}">${k}</td>`};
   const hd=`<tr><th></th>${ups.map(u=>`<th>${u===11?'A':u}</th>`).join('')}</tr>`;
   rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:6px">Hard totals</th></tr>`,hd);
   const hardHand={5:['2','3'],6:['2','4'],7:['2','5'],8:['2','6'],9:['2','7'],10:['2','8'],11:['2','9'],12:['10','2'],13:['10','3'],14:['10','4'],15:['10','5'],16:['10','6'],17:['10','7']};
@@ -269,20 +286,24 @@ function chart(){
 }
 
 function add(r){
-  if(st.target==='d'){st.d=[r];st.target='y'}
-  else st.y.push(r);
+  st.warn='';
+  if(st.edit){$('status').textContent='';const h=st[st.edit.who],c=h[st.edit.i];if(c){c.r=r;c.low=false}st.edit=null}
+  else if(st.target==='d'){st.d=[{r}];st.target='y'}
+  else st.y.push({r});
   render();
 }
 
 $('keys').innerHTML=RANKS.map(r=>`<button class="k" data-r="${r}">${r}${r==='10'?'<small>J Q K</small>':''}</button>`).join('');
 $('keys').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b)add(b.dataset.r)});
-const setT=t=>{st.target=t;render()};
+const setT=t=>{st.target=t;st.edit=null;render()};
 $('tDealer').onclick=()=>setT('d');$('tYou').onclick=()=>setT('y');
-$('zDealer').addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.d.splice(+c.dataset.i,1);st.target='d';render()}else setT('d')});
-$('zYou').addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.y.splice(+c.dataset.i,1);st.target='y';render()}else setT('y')});
-$('newBtn').onclick=()=>{st.d=[];st.y=[];st.target='d';$('status').textContent='';render()};
-$('clrYou').onclick=()=>{st.y=[];st.target='y';render()};
-$('undoBtn').onclick=()=>{if(st.y.length&&st.target==='y')st.y.pop();else if(st.d.length&&!st.y.length)st.d.pop();else if(st.y.length)st.y.pop();else st.d.pop();render()};
+for(const [z,who] of [['zDealer','d'],['zYou','y']])
+  $(z).addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.edit={who,i:+c.dataset.i};render()}else setT(who)});
+$('rmBtn').onclick=()=>{if(st.edit){st[st.edit.who].splice(st.edit.i,1);st.target=st.edit.who;st.edit=null;st.warn=''}render()};
+$('cancelBtn').onclick=()=>{st.edit=null;render()};
+$('newBtn').onclick=()=>{st.d=[];st.y=[];st.target='d';st.edit=null;st.warn='';$('status').textContent='';render()};
+$('clrYou').onclick=()=>{st.y=[];st.target='y';st.edit=null;st.warn='';render()};
+$('undoBtn').onclick=()=>{st.edit=null;st.warn='';if(st.y.length)st.y.pop();else st.d.pop();render()};
 
 const ruleIds={rH17:'h17',rDAS:'das',rSur:'sur'};
 for(const [id,k] of Object.entries(ruleIds)){
@@ -290,24 +311,49 @@ for(const [id,k] of Object.entries(ruleIds)){
   $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
 }
 
-// Camera scan: phone camera via file input, cards read by Claude.
+// Camera scan: phone camera via file input, cards read by Claude, then cross-checked.
 let sample=null;
-const norm=r=>{r=String(r||'').toUpperCase().trim();if(r==='T'||r==='J'||r==='Q'||r==='K'||r==='10')return '10';if(r==='A'||r==='ACE')return 'A';return /^[2-9]$/.test(r)?r:null};
+const norm=r=>{r=String(r||'').toUpperCase().trim();if(['T','J','Q','K','10','JACK','QUEEN','KING'].includes(r))return '10';if(r==='A'||r==='ACE')return 'A';return /^[2-9]$/.test(r)?r:null};
 
 async function shrink(file){
   const bmp=await createImageBitmap(file);
-  const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+  const k=Math.min(1,2048/Math.max(bmp.width,bmp.height));
   const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
   cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
-  return await new Promise(res=>cv.toBlob(res,'image/jpeg',0.85));
+  return await new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
 }
 
-const PROMPT=`This photo was taken with a phone pointed at a computer or tablet screen showing an online blackjack game. Read the cards.
-- "dealer": the dealer's face-up card(s), usually at the top of the table. Ignore face-down cards.
-- "player": the cards in the player's hand, usually at the bottom. If there are several hands (after a split), give only the active or highlighted hand.
-Use ranks only: A, 2, 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K.
-Reply with JSON only, no other text: {"dealer":["..."],"player":["..."],"note":"one short sentence if anything was unclear, else empty"}
-If the cards can't be read (glare, blur, no game visible), return empty arrays and say why in note.`;
+const PROMPT=`This photo was taken with a phone pointed at a computer or tablet screen showing an online blackjack game. Read the cards with great care.
+Read each card from its corner index (rank and suit symbol), and use the number of suit pips in the middle to confirm number cards. Common mistakes to avoid: 6 vs 9 (check which way up the card is), 3 vs 8, 5 vs 6, 7 vs 1, 10 vs J/Q/K, overlapping cards hiding each other, and cards blurred by moire or glare.
+- "dealer": the dealer's face-up cards, usually at the top of the table. Skip face-down cards.
+- "player": the cards of the player's hand, usually at the bottom. If there are several hands after a split, give only the active or highlighted one.
+- "dealer_total_shown" and "player_total_shown": the hand totals the game prints next to the hands, exactly as written (for example "7/17" or "16"), or "" if none is shown.
+For each card give "rank" (A, 2-10, J, Q, K), "suit" (S, H, D, C, or "" if unclear) and "sure" (false if you have any doubt about the rank).
+Reply with JSON only, no other text:
+{"dealer":[{"rank":"","suit":"","sure":true}],"player":[{"rank":"","suit":"","sure":true}],"dealer_total_shown":"","player_total_shown":"","note":""}
+If the cards can't be read (no game visible, heavy blur or glare), return empty arrays and say why in "note".`;
+
+async function read(img,extra){
+  const q=PROMPT+(extra||''),o={images:[img],modelTier:'complex'};
+  try{return await sample.json(q,o)}
+  catch(e){if(e&&e.code)throw e;const r=await sample(q,o);return JSON.parse((r.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
+}
+const toCards=a=>(Array.isArray(a)?a:[]).map(x=>{const o=typeof x==='string'?{rank:x}:(x||{});const r=norm(o.rank);
+  return r?{r,s:SUIT[String(o.suit||'').toUpperCase().charAt(0)]||null,low:o.sure===false}:null}).filter(Boolean);
+// A shown total like "7/17" matches if it lists the hard or soft total of the cards read.
+function totalOk(cards,shown){
+  const nums=(String(shown||'').match(/\d+/g)||[]).map(Number);
+  if(!nums.length||!cards.length)return true;
+  const t=total(cards);return nums.includes(t.t)||nums.includes(t.raw);
+}
+function check(out){
+  out=out||{};
+  const d=toCards(out.dealer).slice(0,1),y=toCards(out.player),issues=[];
+  if(!totalOk(y,out.player_total_shown))issues.push(`the game shows your total as ${out.player_total_shown} but the cards read add to ${total(y).t}`);
+  if(!totalOk(d,out.dealer_total_shown))issues.push(`the game shows the dealer's total as ${out.dealer_total_shown} but the card read is ${d[0].r}`);
+  return{d,y,issues,unsure:[...d,...y].some(c=>c.low),note:String(out.note||'')};
+}
+const list=a=>a.map(c=>c.r).join(' + ')||'none';
 
 $('scanBtn').onclick=()=>$('cam').click();
 $('cam').onchange=async()=>{
@@ -316,24 +362,29 @@ $('cam').onchange=async()=>{
   btn.disabled=true;stt.textContent='Reading the cards…';
   try{
     const img=await shrink(f);
-    let out;
-    try{out=await sample.json(PROMPT,{images:[img],modelTier:'default'})}
-    catch(e){if(e&&e.code)throw e;const r=await sample(PROMPT,{images:[img],modelTier:'default'});out=JSON.parse((r.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
-    const d=(out.dealer||[]).map(norm).filter(Boolean),y=(out.player||[]).map(norm).filter(Boolean);
-    if(!d.length&&!y.length){stt.textContent="Couldn't read the cards"+(out.note?': '+out.note:'.')+' Try again with less glare, or tap them in.';return}
-    if(d.length)st.d=[d[0]];if(y.length)st.y=y;
-    st.target=st.d.length?'y':'d';render();
-    stt.textContent=`Read: dealer ${d[0]||'?'}, you ${y.join(' + ')||'?'}. Check them, and tap a card to remove it if it's wrong.`+(out.note?' ('+out.note+')':'');
+    let r=check(await read(img));
+    if(!r.d.length&&!r.y.length){stt.textContent="Couldn't read the cards"+(r.note?': '+r.note:'.')+' Try again with less glare, or tap them in.';return}
+    if(r.issues.length||r.unsure){
+      stt.textContent='Double-checking the cards…';
+      const why=r.issues.length?`However, ${r.issues.join(', and ')}, so at least one card is probably misread.`:'Some cards were uncertain.';
+      const r2=check(await read(img,`\n\nA first reading gave: dealer ${list(r.d)}; player ${list(r.y)}. ${why} Look again closely at every card, card by card, and give your corrected answer in the same JSON format.`));
+      if(r2.d.length||r2.y.length)r=r2;
+    }
+    if(r.d.length)st.d=r.d;if(r.y.length)st.y=r.y;
+    if(r.issues.length)for(const c of (r.issues.some(x=>x.includes('your'))?st.y:[]))c.low=true;
+    st.warn=r.issues.length?`Check the cards: ${r.issues.join('; ')}. Tap a card to fix it.`:r.unsure?'Check the cards marked ? before you act. Tap a card to fix it.':'';
+    st.target=st.d.length?'y':'d';st.edit=null;render();
+    stt.textContent=`Read: dealer ${st.d[0]?st.d[0].r:'?'}, you ${list(st.y)}.`+(r.note?' '+r.note:'');
   }catch(e){
     stt.textContent=e&&e.code==='rate_limited'?'Too many scans in a row. Wait a minute or tap the cards in.':e&&e.code==='not_granted'?'Card reading is turned off for this page. Tap the cards in instead.':"Couldn't read the photo. Tap the cards in instead.";
-    if(e&&e.code==='not_granted')btn.hidden=true;
+    if(e&&e.code==='not_granted'){btn.hidden=true;$('tips').hidden=true}
   }finally{btn.disabled=false}
 };
 
 (async()=>{try{
   const s=await window.claude?.use?.('sample');if(!s)return;
   const lim=await s.limits?.();if(lim&&!lim.images)return;
-  sample=s;$('scanBtn').hidden=false;
+  sample=s;$('scanBtn').hidden=false;$('tips').hidden=false;
 }catch(e){}})();
 
 render();
