@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Blackjack helper</title>
-<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move: hit, stand, double, split or surrender, walking through split hands one at a time. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +50,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .vs b{color:var(--cink)}
 .vnote{margin-top:8px;font-size:15px;background:#f1ece2;border-radius:10px;padding:8px 10px}
 .vnote:empty{display:none}
+.vbtns{display:flex;flex-wrap:wrap;gap:8px}.vbtns button{margin-top:10px;background:#0a6c94;color:#fff;font-weight:800;padding:0 16px}.vbtns button:empty{display:none}
 .vnote.warn{background:#fff1c2;border:1.5px solid #e0b000}
 .keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
 .k{background:var(--card);color:var(--cink);font-weight:800;font-size:24px;min-height:60px;touch-action:manipulation;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
@@ -138,6 +139,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <div class="vw" id="vWord">Waiting</div>
     <div class="vs" id="vSub">Add the dealer's upcard and your two cards.</div>
     <div class="vnote" id="vNote"></div>
+    <div class="vbtns"><button id="splitBtn" hidden>Split: play the first hand</button><button id="nextBtn" hidden></button></div>
   </div>
 
   <div class="editbar" id="editBar" hidden><span id="editTxt"></span><button id="rmBtn">Remove card</button><button id="cancelBtn">Cancel</button></div>
@@ -203,6 +205,8 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
       <select id="rDAS"><option value="1">Allowed</option><option value="0">Not allowed</option></select></label>
     <label for="rBJ">Blackjack pays
       <select id="rBJ"><option value="1.5">3 to 2</option><option value="1.2">6 to 5</option></select></label>
+    <label for="rPeek">Dealer checks for blackjack
+      <select id="rPeek"><option value="1">Yes, before you act</option><option value="0">No (no hole card)</option></select></label>
     <label for="rSur">Surrender
       <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
   </div>
@@ -218,6 +222,7 @@ td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cin
     <span><i style="background:#f4f1ea"></i>H hit</span><span><i style="background:#f2c94c"></i>S stand</span><span><i style="background:#6fcf97"></i>D double (Ds: else stand)</span><span><i style="background:#56ccf2"></i>P split</span><span><i style="background:#ff8a8a"></i>R surrender</span>
   </div>
   <div class="chartwrap"><table id="chart"></table></div>
+  <p class="fine" style="border:0;padding:0;margin-top:8px">The chart is for two-card hands. With three or more cards making 16 against a 10, stand.</p>
 </div>
 
 <div class="band">
@@ -234,7 +239,7 @@ const SUIT={S:'♠',H:'♥',D:'♦',C:'♣'};
 const DEF=['♠','♥','♦','♣'];
 const rk=c=>c.r??c;
 const val=c=>rk(c)==='A'?11:+rk(c);
-let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0,bj:1.5},adv:''};
+let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0,bj:1.5,peek:1},adv:'',queue:[],split:false};
 try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
 
 const $=id=>document.getElementById(id);
@@ -260,9 +265,13 @@ function decide(cards,up,R){
     else if(pv===4)p=das&&(D===1?In(4,6):In(5,6));
     else if(pv===3)p=das?up<=7:In(4,7);
     else if(pv===2)p=das?up<=7:(D<=2?In(3,7):In(4,7));
-    if(pv===8&&R.h17&&up===11)return 'Rp';
+    // No hole card: a dealer blackjack also takes split bets, so don't split aces vs A or 8s vs 10/A.
+    if(R.peek===0&&((pv===11&&up===11)||(pv===8&&up>=10)))p=false;
+    else if(pv===8&&R.h17&&up===11)return 'Rp';
     if(p)return 'P';
   }
+  // Three or more cards making 16 against a 10: standing beats hitting.
+  if(!soft&&t===16&&up===10&&cards.length>=3)return 'S';
   if(!soft){
     if(t===16&&(up>=10||(up===9&&D>2)))return 'Rh';
     if(t===15&&(up===10||(R.h17&&up===11)))return 'Rh';
@@ -280,7 +289,7 @@ function decide(cards,up,R){
   if(t>=17)return 'S';
   if(t>=13)return up<=6?'S':'H';
   if(t===12)return In(4,6)?'S':'H';
-  if(t===11)return up===11&&!R.h17&&D>2?'H':'D';
+  if(t===11)return up>=10&&R.peek===0?'H':up===11&&!R.h17&&D>2?'H':'D';
   if(t===10)return up<=9?'D':'H';
   if(t===9)return (D<=2?In(2,6):In(3,6))?'D':'H';
   if(t===8&&D===1)return In(5,6)?'D':'H';
@@ -290,8 +299,8 @@ function decide(cards,up,R){
 const NAMES={H:'Hit',S:'Stand',D:'Double',P:'Split',R:'Surrender'};
 const COLORS={H:'#c8102e',S:'#1d3557',D:'#0b7a4b',P:'#0a6c94',R:'#7a1f5c'};
 
-function resolve(code,cards,R){
-  const two=cards.length===2,sur=R.sur&&two;
+function resolve(code,cards,R,split){
+  const two=cards.length===2&&(!split||R.das),sur=R.sur&&cards.length===2&&!split;
   const m={D:['D','H'],Ds:['D','S'],Rh:['R','H'],Rs:['R','S'],Rp:['R','P']}[code];
   if(!m)return{act:code};
   const ok=m[0]==='D'?two:sur;
@@ -319,7 +328,9 @@ function render(){
 
 let prevAdv='';
 function verdict(){
-  st.adv='';verdict2();
+  st.adv='';st.lastAct='';verdict2();
+  $('splitBtn').hidden=st.lastAct!=='P';
+  $('nextBtn').textContent=st.queue.length&&st.lastAct!=='P'?`Next split hand (${st.queue.length} left)`:'';
   if(st.adv!==prevAdv){prevAdv=st.adv;$('dbl').checked=st.adv==='Double'}
 }
 function verdict2(){
@@ -332,21 +343,22 @@ function verdict2(){
   w.style.color='#16130f';
   if(!up||st.y.length<2){
     w.textContent='Waiting';
-    s.textContent=!up?"Add the dealer's upcard and your two cards.":'Add your cards (at least two).';
+    s.textContent=!up?"Add the dealer's upcard and your two cards.":st.split?'Tap the card dealt to this split hand'+(st.queue.length?` (${st.queue.length} more to play after this).`:'.'):'Add your cards (at least two).';
     if(up===11)notes.push("Dealer shows an ace: don't take insurance or even money.");
     return show();
   }
-  if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}. Start a new hand.`;return show()}
-  if(t===21&&st.y.length===2){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)notes.push("Don't take even money.");return show()}
+  const handNo=st.split?` (split hand${st.queue.length?', '+st.queue.length+' more to play':''})`:'';
+  if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}${handNo}.`;return show()}
+  if(st.split&&st.y[0].r==='A'&&st.y.length===2&&st.splitAces){w.textContent='Stand';w.style.color=COLORS.S;st.adv='Stand';s.textContent='Split aces get one card each in most games'+handNo+'.';return show()}
+  if(t===21&&st.y.length===2&&!st.split){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)notes.push("Don't take even money.");return show()}
   const code=decide(st.y,up,st.rules);
-  const r=resolve(code,st.y,st.rules);
+  const r=resolve(code,st.y,st.rules,st.split);
   w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];st.adv=NAMES[r.act];
   const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
   const kind=pair?`Pair of ${st.y[0].r==='A'?'aces':st.y[0].r+'s'}`:(soft?'Soft ':'Hard ')+t;
-  s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0].r==='A'?'ace':st.d[0].r}</b>`;
+  s.innerHTML=`<b>${kind}</b> against a dealer <b>${st.d[0].r==='A'?'ace':st.d[0].r}</b>${handNo}`;st.lastAct=r.act;
   if(r.alt)notes.push(`If the game doesn't let you ${NAMES[r.act].toLowerCase()} here, ${NAMES[r.alt].toLowerCase()}.`);
   if(r.act==='H')notes.push('Tap the card you get for your next move.');
-  if(r.act==='P')notes.push('Play each new hand on its own: clear your cards and enter the first hand.');
   if(up===11)notes.push("Don't take insurance or even money.");
   show();
 }
@@ -398,11 +410,14 @@ for(const [z,who] of [['zDealer','d'],['zYou','y']])
   $(z).addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.edit={who,i:+c.dataset.i};render()}else setT(who)});
 $('rmBtn').onclick=()=>{if(st.edit){st[st.edit.who].splice(st.edit.i,1);st.target=st.edit.who;st.edit=null;st.warn=''}render()};
 $('cancelBtn').onclick=()=>{st.edit=null;render()};
-$('newBtn').onclick=()=>{st.d=[];st.y=[];st.target='d';st.edit=null;st.warn='';$('status').textContent='';render()};
+$('splitBtn').onclick=()=>{const c=st.y[1];st.splitAces=st.y[0].r==='A';st.y=[st.y[0]];st.queue.push(c);st.split=true;st.target='y';st.edit=null;st.warn='';buzz();render()};
+const nextHand=()=>{st.y=[st.queue.shift()];st.target='y';st.edit=null;st.warn='';render()};
+$('nextBtn').onclick=nextHand;
+$('newBtn').onclick=()=>{st.queue=[];st.split=false;st.splitAces=false;st.d=[];st.y=[];st.target='d';st.edit=null;st.warn='';$('status').textContent='';render()};
 $('clrYou').onclick=()=>{st.y=[];st.target='y';st.edit=null;st.warn='';render()};
 $('undoBtn').onclick=()=>{st.edit=null;st.warn='';if(st.y.length)st.y.pop();else st.d.pop();render()};
 
-const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur',rBJ:'bj'};
+const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur',rBJ:'bj',rPeek:'peek'};
 for(const [id,k] of Object.entries(ruleIds)){
   $(id).value=String(st.rules[k]);
   $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
@@ -487,8 +502,9 @@ const RPROMPT=`These images are screenshots or photos of an online blackjack gam
 - "double_after_split": true if you may double after splitting, false if not, null if not stated.
 - "surrender": true if (late) surrender is offered, false if it says there is no surrender, null if not stated.
 - "blackjack_pays": "3:2" or "6:5" as stated, or null.
+- "dealer_peeks": true if the dealer checks (peeks) for blackjack before players act when showing an ace or ten; false if there is no hole card (the dealer takes the second card after players act) or the rules say doubled or split bets are lost to a dealer blackjack; null if not stated.
 Only report what the text actually says; don't assume typical rules.
-Reply with JSON only: {"game":"name of the game if shown","decks":null,"dealer_hits_soft_17":null,"double_after_split":null,"surrender":null,"blackjack_pays":null,"note":"one short sentence about anything unusual, else empty"}`;
+Reply with JSON only: {"game":"name of the game if shown","decks":null,"dealer_hits_soft_17":null,"double_after_split":null,"surrender":null,"blackjack_pays":null,"dealer_peeks":null,"note":"one short sentence about anything unusual, else empty"}`;
 $('rulesBtn').onclick=()=>$('rulesShot').click();
 $('rulesShot').onchange=async()=>{
   const fs=[...$('rulesShot').files].slice(0,4);$('rulesShot').value='';if(!fs.length||!sample)return;
@@ -503,6 +519,7 @@ $('rulesShot').onchange=async()=>{
     put('rH17',typeof r.dealer_hits_soft_17==='boolean'?+r.dealer_hits_soft_17:null,'soft 17');
     put('rDAS',typeof r.double_after_split==='boolean'?+r.double_after_split:null,'double after split');
     put('rSur',typeof r.surrender==='boolean'?+r.surrender:null,'surrender');
+    put('rPeek',typeof r.dealer_peeks==='boolean'?+r.dealer_peeks:null,'dealer checks for blackjack');
     const bj=String(r.blackjack_pays||'');put('rBJ',bj.includes('6')?1.2:bj.includes('3')?1.5:null,'blackjack payout');
     out.textContent=(r.game?String(r.game)+'. ':'')+(set.length?'Set '+set.join(', ')+'.':'No rules found in that image.')+(miss.length&&set.length?' Not stated, so left as they were: '+miss.join(', ')+'.':'')+(r.note?' '+String(r.note):'')+(bj.includes('6')?' This table pays 6 to 5 for blackjack, which costs you far more than good play saves; a 3 to 2 table is better.':'');
   }catch(e){out.textContent=e&&e.code==='rate_limited'?'Too many reads in a row. Wait a minute and try again.':"Couldn't read the rules. Set them by hand above."}
@@ -556,7 +573,7 @@ $('outs').addEventListener('click',async e=>{
   const net=o==='win'?bet*(dbl?2:1):o==='bj'?bet*(st.rules.bj||1.5):o==='loss'?-bet*(dbl?2:1):o==='sur'?-bet/2:0;
   const rec={at:Date.now(),outcome:o,bet,doubled:dbl,net:Math.round(net*100)/100,dealer:st.d[0]?st.d[0].r:'',cards:st.y.map(c=>c.r).join(' '),advice:st.adv||''};
   b.disabled=true;
-  try{lastId=await store.add(rec);toast(`Saved: ${OUT[o]}, ${fmt(rec.net)}`);$('newBtn').click()}
+  try{lastId=await store.add(rec);toast(`Saved: ${OUT[o]}, ${fmt(rec.net)}`);if(st.queue.length)nextHand();else $('newBtn').click()}
   catch(err){toast(err&&err.code==='quota_exceeded'?'Storage is full. Delete some old hands to save new ones.':"Couldn't save that hand. Try again.",true)}
   finally{b.disabled=false}
 });
