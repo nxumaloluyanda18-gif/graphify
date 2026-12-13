@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blackjack helper</title>
+<meta name="claude:search" content="A blackjack basic strategy helper for phones. Enter the dealer's upcard and your cards by tapping, or use a photo or screenshot of the game screen and have the cards read for you, and it shows the best move, calculated for the exact cards with the average result of each option: hit, stand, double, split or surrender, walking through split hands one at a time. It looks like a green felt card table with playing cards and a large verdict, plus a full strategy chart for the chosen deck count and table rules. After each hand you can record whether you won, pushed or lost, and it tracks your net result, win rate and a running chart over today or all time.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#0d5a3c,#062a1c);--bg2:light-dark(#0a4a31,#04200f);--ink:#f4f1ea;--dim:light-dark(#bfe0cf,#9cc4ae);--card:#fffdf8;--cink:#16130f;--red:#c8102e;--line:light-dark(#2f7d5c,#174a33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:18px max(16px,4vw);max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px}
+h1{font:800 clamp(28px,8vw,40px)/1.05 "Bodoni Moda",Georgia,serif;margin:0}
+h2{font:800 24px/1.1 "Bodoni Moda",Georgia,serif;margin:0 0 10px}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--dim);padding:0 14px;font-weight:600}
+.table{background:radial-gradient(ellipse at 50% 0%,light-dark(#13704b,#0b3d28),var(--bg2) 75%);border-radius:0 0 50% 50%/0 0 60px 60px;padding-bottom:34px}
+.zone{border:1.5px dashed var(--line);border-radius:16px;padding:10px 12px 12px;margin-top:12px;cursor:pointer;transition:border-color .15s,background .15s}
+.zone.on{border:2px solid #fff;background:rgba(255,255,255,.06)}
+.zh{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;color:var(--dim);font-size:15px}
+.zh b{color:var(--ink);font-size:17px}
+.zones{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;margin-top:12px}
+.zones .zone{margin-top:0}
+.cards{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:76px;align-items:center}
+.zones .empty{font-size:14px}
+@media(max-width:480px){.c{width:48px!important;height:68px!important}.c .t{font-size:16px!important;left:5px!important}.c .t small{font-size:12px!important}.c .m{font-size:24px!important}.zone{padding:8px 10px 10px}.zh{font-size:14px}}
+.c{width:62px;height:88px;background:var(--card);color:var(--cink);border-radius:8px;box-shadow:0 3px 0 rgba(0,0,0,.25),0 6px 14px rgba(0,0,0,.25);position:relative;font-weight:800;border:0;padding:0}
+.c.r{color:var(--red)}
+.c.low{box-shadow:0 0 0 3px #f2c94c,0 6px 14px rgba(0,0,0,.25)}
+.c.low::after{content:"?";position:absolute;right:-8px;top:-8px;width:22px;height:22px;border-radius:50%;background:#f2c94c;color:#16130f;font-size:14px;display:grid;place-items:center}
+.c.sel{box-shadow:0 0 0 3px #fff,0 6px 14px rgba(0,0,0,.25)}
+.editbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--card);color:var(--cink);border-radius:12px;padding:8px 10px;margin-top:14px;font-weight:600}
+.editbar span{flex:1 1 160px}
+.editbar button{padding:0 14px;background:#f1ece2;color:var(--cink);font-weight:600}
+.tips{font-size:14px;color:var(--dim);margin:6px 0 0}
+.c .t{position:absolute;left:6px;top:4px;font-size:18px;line-height:1;text-align:center}
+.c .t small{display:block;font-size:14px}
+.c .m{position:absolute;inset:0;display:grid;place-items:center;font-size:30px}
+.empty{color:var(--dim);font-size:15px}
+.verdict{background:var(--card);color:var(--cink);border-radius:18px;padding:16px 18px;margin-top:-22px;position:relative;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.vw{font:800 clamp(44px,13vw,64px)/1 Figtree,system-ui,sans-serif;letter-spacing:-.01em;margin:2px 0 6px}
+.vs{font-size:16px;color:#4a453e}
+.vs b{color:var(--cink)}
+.vnote{margin-top:8px;font-size:15px;background:#f1ece2;border-radius:10px;padding:8px 10px}
+.vnote:empty{display:none}
+.evs{display:grid;gap:5px;margin-top:10px}.evs:empty{display:none}
+.evh{font-size:13px;color:#6b655c}
+.ev{display:grid;grid-template-columns:5.6em minmax(0,1fr) 4.2em;align-items:center;gap:8px;font-size:15px;opacity:.6}
+.ev.top{opacity:1;font-weight:800}
+.ev .bar{position:relative;height:10px;background:#efe9dc;border-radius:5px}
+.ev .bar i{position:absolute;top:0;bottom:0;border-radius:5px}
+.ev .bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1.5px;background:#9a9285}
+.ev .n{text-align:end;font-variant-numeric:tabular-nums}
+.vbtns{display:flex;flex-wrap:wrap;gap:8px}.vbtns button{margin-top:10px;background:#0a6c94;color:#fff;font-weight:800;padding:0 16px}.vbtns button:empty{display:none}
+.vnote.warn{background:#fff1c2;border:1.5px solid #e0b000}
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px}
+.k{background:var(--card);color:var(--cink);font-weight:800;font-size:24px;min-height:60px;touch-action:manipulation;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.k.f{background:#f1e6cf}
+.k.u{grid-column:span 2;font-size:18px;background:transparent;color:var(--ink);border:1.5px solid var(--dim);box-shadow:none}
+.k:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row button{flex:1 1 120px}
+.scan{background:var(--red);color:#fff;font-weight:800;font-size:18px;min-height:56px;width:100%;margin-top:14px;display:flex;align-items:center;justify-content:center;gap:10px}
+.scan svg{width:24px;height:24px}
+.scan[disabled],.shot[disabled]{opacity:.6;cursor:wait}
+.scanrow{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px;margin-top:14px}
+.scanrow .scan{margin-top:0}
+.shot{background:var(--card);color:var(--cink);font-weight:800;font-size:16px;min-height:56px;line-height:1.15;padding:0 8px}
+.rshot{background:var(--card);color:var(--cink);font-weight:800;padding:0 16px;margin-top:12px}
+#rStatus{margin-top:8px;color:var(--dim);font-size:15px;min-height:0}
+#status{min-height:24px;margin-top:8px;color:var(--dim);font-size:15px}
+.tog{display:grid;grid-template-columns:1fr 1fr;background:var(--bg2);border-radius:12px;padding:4px;margin-top:12px}
+.tog button{background:transparent;color:var(--dim);font-weight:600}
+.tog button.on{background:var(--ink);color:var(--cink)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.rules label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:15px;color:var(--dim)}
+select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg2);color:var(--ink);padding:0 10px}
+.chartwrap{overflow-x:auto;margin-top:8px}
+table{border-collapse:separate;border-spacing:2px;font-size:13px;width:100%;min-width:360px}
+th{font-weight:600;color:var(--dim);padding:3px 2px}
+td{text-align:center;font-weight:800;padding:4px 0;border-radius:4px;color:#16130f}
+td.H{background:#f4f1ea}td.S{background:#f2c94c}td.D,td.Ds{background:#6fcf97}td.P{background:#56ccf2}td.R{background:#ff8a8a}
+td.cur{outline:3px solid #fff;outline-offset:-1px;box-shadow:0 0 0 2px var(--cink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--dim);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.fine{font-size:14px;color:var(--dim);border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.fine p{margin:0 0 8px}
+.rec{background:var(--bg2);border-radius:16px;padding:14px;margin-top:16px}
+.rech{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.rech h2{margin:0}
+.bet{display:flex;align-items:center;gap:8px;font-weight:600}
+.fold{border-top:1px solid var(--line)}
+.fold summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;min-height:44px;padding-right:28px;position:relative}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:"";position:absolute;right:6px;top:12px;width:10px;height:10px;border-right:2.5px solid var(--dim);border-bottom:2.5px solid var(--dim);transform:rotate(45deg);transition:transform .15s}
+.fold[open] summary::after{transform:rotate(-135deg);top:18px}
+.fold summary h2{margin:0}
+.fold summary span{color:var(--dim);font-size:15px}
+.fold[open] summary{margin-bottom:10px}
+.bet input{width:110px;font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px}
+.chk input{width:22px;height:22px;accent-color:#f2c94c}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin-top:8px}
+.outs.off{opacity:.5;pointer-events:none}
+.o{font-weight:800;color:#fff}
+.o.win{background:#0b7a4b}.o.push{background:#5b6b63}.o.loss{background:var(--red)}
+.toast{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);color:var(--cink);border-radius:12px;padding:6px 6px 6px 12px;margin-top:10px;font-weight:600}
+.toast button{background:#f1ece2;color:var(--cink);padding:0 14px;font-weight:700}
+.sh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.sh h2{margin:0}.sh .tog{margin:0;width:220px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.figs div{background:var(--bg2);border-radius:14px;padding:10px 12px}
+.figs span{display:block;font-size:14px;color:var(--dim)}
+.figs b{font-size:30px;line-height:1.1}
+.pos{color:#7ee2a8}.neg{color:#ff9b9b}
+#spark{width:100%;height:90px;display:block;margin-top:12px}
+#hist{list-style:none;padding:0;margin:12px 0 0}
+#hist li{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;align-items:center;gap:0 10px;border-top:1px solid var(--line);padding:6px 0}
+.ho{font-weight:700}.hc{grid-column:1;grid-row:2;font-size:14px;color:var(--dim)}
+#hist b{grid-column:2;grid-row:1/3}
+#hist button{grid-column:3;grid-row:1/3;background:transparent;color:var(--dim);font-size:22px}
+#hist li.none{display:block;color:var(--dim)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="table">
+<div class="band">
+  <header>
+    <h1>Blackjack helper</h1>
+    <button class="ghost" id="newBtn">New hand</button>
+  </header>
+
+  <div class="zones">
+  <div class="zone on" id="zDealer">
+    <div class="zh"><span>Dealer upcard</span><b id="dTot"></b></div>
+    <div class="cards" id="dCards"></div>
+  </div>
+  <div class="zone" id="zYou">
+    <div class="zh"><span>Your hand</span><b id="yTot"></b></div>
+    <div class="cards" id="yCards"></div>
+  </div>
+  </div>
+</div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <div class="verdict" aria-live="polite">
+    <div class="vw" id="vWord">Waiting</div>
+    <div class="vs" id="vSub">Add the dealer's upcard and your two cards.</div>
+    <div class="evs" id="evs"></div>
+    <div class="vnote" id="vNote"></div>
+    <div class="vbtns"><button id="splitBtn" hidden>Split: play the first hand</button><button id="nextBtn" hidden></button></div>
+  </div>
+
+  <div class="editbar" id="editBar" hidden><span id="editTxt"></span><button id="rmBtn">Remove card</button><button id="cancelBtn">Cancel</button></div>
+
+  <div class="tog" role="group" aria-label="Add cards to">
+    <button id="tDealer" class="on">Next card: dealer</button>
+    <button id="tYou">Next card: you</button>
+  </div>
+  <div class="keys" id="keys"></div>
+  <div class="row">
+    <button class="ghost" id="undoBtn" hidden>Undo last card</button>
+    <button class="ghost" id="clrYou">Clear my cards</button>
+  </div>
+  <div class="scanrow" id="scanRow" hidden>
+  <button class="scan" id="scanBtn">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    <span>Scan with camera</span>
+  </button>
+  <button class="shot" id="shotBtn">Use a screenshot</button>
+  </div>
+  <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="shot" accept="image/*" hidden>
+  <p class="tips" id="tips" hidden>Playing on this phone? Take a screenshot of the game and tap "Use a screenshot". Playing on a computer? Scan it with the camera, held square to the screen, close enough to fill the photo, and tilted slightly to avoid glare.</p>
+  <div id="status"></div>
+
+  <div class="rec">
+    <div class="rech"><h2>How did it end?</h2>
+      <label class="bet" for="bet">Bet (R) <input id="bet" type="number" inputmode="decimal" min="0" step="any" value="10"></label></div>
+    <label class="chk" for="dbl"><input type="checkbox" id="dbl"> I doubled this hand</label>
+    <div class="outs off" id="outs">
+      <button data-o="win" class="o win">Won</button>
+      <button data-o="bj" class="o win">Blackjack</button>
+      <button data-o="push" class="o push">Push</button>
+      <button data-o="loss" class="o loss">Lost</button>
+      <button data-o="sur" class="o loss">Surrendered</button>
+    </div>
+    <div class="toast" id="toast" hidden><span id="toastTxt"></span><button id="toastUndo">Undo</button></div>
+  </div>
+</div>
+
+<div class="band">
+  <div class="sh"><h2>Your results</h2>
+    <div class="tog" id="range" role="group" aria-label="Show results for"><button data-r="today" class="on">Today</button><button data-r="all">All time</button></div></div>
+  <div class="figs">
+    <div><span>Net</span><b id="fNet">0</b></div>
+    <div><span>Hands</span><b id="fHands">0</b></div>
+    <div><span>Won · push · lost</span><b id="fWPL">0 · 0 · 0</b></div>
+    <div><span>Win rate (no pushes)</span><b id="fRate">–</b></div>
+  </div>
+  <svg id="spark" role="img" aria-label="Running net over the hands shown"></svg>
+  <ol id="hist"></ol>
+  <p class="fine" style="border:0;padding:0;margin-top:10px" id="storeNote">Loading your results…</p>
+</div>
+
+<details class="band fold" id="rulesBox">
+  <summary><h2>Table rules</h2><span id="rSum"></span></summary>
+  <div class="rules">
+    <label for="rDecks">Number of decks
+      <select id="rDecks"><option value="1">1 deck</option><option value="2">2 decks</option><option value="4">4 decks</option><option value="6">6 decks (most common)</option><option value="8">8 decks</option></select></label>
+    <label for="rH17">Dealer on soft 17
+      <select id="rH17"><option value="0">Stands (S17)</option><option value="1">Hits (H17)</option></select></label>
+    <label for="rDAS">Double after split
+      <select id="rDAS"><option value="1">Allowed</option><option value="0">Not allowed</option></select></label>
+    <label for="rBJ">Blackjack pays
+      <select id="rBJ"><option value="1.5">3 to 2</option><option value="1.2">6 to 5</option></select></label>
+    <label for="rPeek">Dealer checks for blackjack
+      <select id="rPeek"><option value="1">Yes, before you act</option><option value="2">No hole card, original bet only</option><option value="0">No hole card, all bets lost</option></select></label>
+    <label for="rSur">Surrender
+      <select id="rSur"><option value="0">Not offered</option><option value="1">Offered (late)</option></select></label>
+  </div>
+  <p class="fine" style="border:0;padding:0;margin-top:10px">Not sure? Check the game's info or help screen. The defaults match most online tables. No hole card means the dealer starts with one card face up and nothing face down. Then check whether a dealer blackjack takes only your original bet or your doubles and splits too.</p>
+  <button class="rshot" id="rulesBtn" hidden>Set rules from a screenshot of the game's rules</button>
+  <input type="file" id="rulesShot" accept="image/*" multiple hidden>
+  <div id="rStatus"></div>
+</details>
+
+<details class="band fold">
+  <summary><h2>Strategy chart</h2><span>The standard chart for two-card hands</span></summary>
+  <div class="legend">
+    <span><i style="background:#f4f1ea"></i>H hit</span><span><i style="background:#f2c94c"></i>S stand</span><span><i style="background:#6fcf97"></i>D double (Ds: else stand)</span><span><i style="background:#56ccf2"></i>P split</span><span><i style="background:#ff8a8a"></i>R surrender</span>
+  </div>
+  <div class="chartwrap"><table id="chart"></table></div>
+  <p class="fine" style="border:0;padding:0;margin-top:8px">This is the standard chart for two-card hands. The advice at the top is calculated for your exact cards, deck count and rules, so on a few close hands it can differ from the chart.</p>
+</details>
+
+<div class="band">
+  <div class="fine">
+    <p>Basic strategy brings the house edge down to about 0.5%, but you still lose money over time. Computer-dealt games reshuffle after every hand, so card counting doesn't help.</p>
+    <p>Many online casinos ban assistance tools in their terms. Set limits and play only what you can afford to lose. If gambling stops being fun, the National Responsible Gambling Programme helpline is free and confidential: 0800 006 008.</p>
+  </div>
+</div>
+
+<script>
+{
+const RANKS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const FACE={J:1,Q:1,K:1};
+const SUIT={S:'♠',H:'♥',D:'♦',C:'♣'};
+const DEF=['♠','♥','♦','♣'];
+const rk=c=>c.r??c;
+const val=c=>{const r=rk(c);return r==='A'?11:FACE[r]?10:+r};
+const say=r=>r==='A'?'ace':FACE[r]?r+' (10)':r;
+let st={d:[],y:[],target:'d',edit:null,warn:'',rules:{decks:6,h17:0,das:1,sur:0,bj:1.5,peek:1},adv:'',queue:[],split:false};
+try{const s=JSON.parse(localStorage.getItem('bj-rules')||'null');if(s)st.rules=Object.assign(st.rules,s)}catch(e){}
+
+const $=id=>document.getElementById(id);
+
+function total(cards){
+  let t=0,a=0;for(const c of cards){const r=rk(c);if(r==='A'){a++;t+=1}else t+=FACE[r]?10:+r}
+  const soft=a>0&&t+10<=21;return{t:soft?t+10:t,soft,raw:t};
+}
+
+// Total-based basic strategy, dealer peeks for blackjack. R.decks: 1, 2 or 6 (4 to 8 decks).
+function decide(cards,up,R){
+  const two=cards.length===2,D=R.decks||6,das=R.das;
+  const {t,soft}=total(cards);
+  const canSplit=two&&val(cards[0])===val(cards[1]);
+  const pv=canSplit?val(cards[0]):0;
+  const In=(a,b)=>up>=a&&up<=b;
+  if(canSplit){
+    let p=false;
+    if(pv===11||pv===8)p=true;
+    else if(pv===9)p=[2,3,4,5,6,8,9].includes(up);
+    else if(pv===7){if(D===1&&up===10)return 'S';p=up<=7||(D<=2&&das&&up===8)}
+    else if(pv===6)p=das?(D<=2?up<=7:up<=6):(D<=2?up<=6:In(3,6));
+    else if(pv===4)p=das&&(D===1?In(4,6):In(5,6));
+    else if(pv===3)p=das?up<=7:In(4,7);
+    else if(pv===2)p=das?up<=7:(D<=2?In(3,7):In(4,7));
+    // No hole card: a dealer blackjack also takes split bets, so don't split aces vs A or 8s vs 10/A.
+    if(R.peek===0&&((pv===11&&up===11)||(pv===8&&up>=10)))p=false;
+    else if(pv===8&&R.h17&&up===11)return 'Rp';
+    if(p)return 'P';
+  }
+  // Three or more cards making 16 against a 10: standing beats hitting.
+  if(!soft&&t===16&&up===10&&cards.length>=3)return 'S';
+  if(!soft){
+    if(t===16&&(up>=10||(up===9&&D>2)))return 'Rh';
+    if(t===15&&(up===10||(R.h17&&up===11)))return 'Rh';
+    if(t===17&&R.h17&&up===11)return 'Rs';
+  }
+  if(soft&&t>=13){
+    if(t>=20)return 'S';
+    if(t===19)return up===6&&(R.h17||D===1)?'Ds':'S';
+    if(t===18){if(In(3,6))return 'Ds';if(up===2)return R.h17?'Ds':'S';if(up<=8)return 'S';if(up===11&&D===1&&!R.h17)return 'S';return 'H'}
+    if(t===17)return (D===1?In(2,6):In(3,6))?'D':'H';
+    if(t>=15)return In(4,6)?'D':'H';
+    return (D===1?In(4,6):In(5,6))?'D':'H';
+  }
+  if(soft)return 'H';
+  if(t>=17)return 'S';
+  if(t>=13)return up<=6?'S':'H';
+  if(t===12)return In(4,6)?'S':'H';
+  if(t===11)return up>=10&&R.peek===0?'H':up===11&&!R.h17&&D>2?'H':'D';
+  if(t===10)return up<=9?'D':'H';
+  if(t===9)return (D<=2?In(2,6):In(3,6))?'D':'H';
+  if(t===8&&D===1)return In(5,6)?'D':'H';
+  return 'H';
+}
+
+// Expected-value engine. Card values 1..10 (1 = ace). shoe[v] = unseen cards of value v
+// (the dealer's face-down card is still among them). Exact for stand, hit and double: the
+// dealer's draws come out of the shoe, and after a peek the face-down card is known not to
+// make blackjack, which shifts the odds of every card you draw.
+function makeShoe(decks,known){
+  const s=[0];for(let v=1;v<=10;v++)s.push(decks*(v===10?16:4));
+  for(const v of known)if(s[v]>0)s[v]--;
+  return s;
+}
+const BUST=[0,0,0,0,0,1],FIN=[0,1,2,3,4].map(i=>[0,0,0,0,0,0].map((x,j)=>j===i?1:0));
+// Dealer final totals: 0..4 = 17..21, 5 = bust, 6 = blackjack (only possible with no peek).
+function dealerDist(shoe0,up,h17,peek){
+  const shoe=shoe0.slice();let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
+  const out=[0,0,0,0,0,0,0],memo=new Map();
+  function from(hard,ace,n,key){
+    const soft=ace&&hard+10<=21,t=soft?hard+10:hard;
+    if(t>21)return BUST;
+    if(t>=18||(t===17&&!(soft&&h17)))return FIN[t-17];
+    let r=memo.get(key);if(r)return r;
+    r=[0,0,0,0,0,0];const M=N-n;
+    for(let v=1;v<=10;v++){const c=shoe[v];if(c<=0)continue;const q=c/M;shoe[v]=c-1;
+      const d=from(hard+v,ace||v===1,n+1,key+v);for(let i=0;i<6;i++)r[i]+=q*d[i];shoe[v]=c}
+    memo.set(key,r);return r;
+  }
+  const x=peek&&up===1?10:peek&&up===10?1:0,H=N-(x?shoe[x]:0);
+  for(let v=1;v<=10;v++){
+    const c=shoe[v];if(c<=0||v===x)continue;const q=c/H;
+    if((up===1&&v===10)||(up===10&&v===1)){out[6]+=q;continue}
+    shoe[v]=c-1;const d=from(up+v,up===1||v===1,1,'');for(let i=0;i<6;i++)out[i]+=q*d[i];shoe[v]=c;memo.clear();
+  }
+  return out;
+}
+function standEV(t,dd){
+  if(t>21)return -1;
+  let ev=dd[5]-dd[6];
+  for(let i=0;i<5;i++){const dt=17+i;ev+=dt<t?dd[i]:dt>t?-dd[i]:0}
+  return ev;
+}
+const handTotal=(hard,ace)=>ace&&hard+10<=21?hard+10:hard;
+
+// R.peek: 1 = dealer checks for blackjack, 2 = no hole card and only the original bet is lost
+// to a dealer blackjack, 0 = no hole card and doubled or split bets are lost too.
+function evaluate(cards,up,R,opts){
+  opts=opts||{};
+  const decks=R.decks||6,h17=!!R.h17,obo=R.peek===2,peek=R.peek!==0;
+  const base=makeShoe(decks,[...cards,up,...(opts.extra||[])]);
+  const x=peek&&up===1?10:peek&&up===10?1:0;
+  const key=s=>s.join(',');
+  const ddCache=new Map(),bestCache=new Map();
+  const dd=shoe=>{const k=key(shoe);let d=ddCache.get(k);if(!d){d=dealerDist(shoe,up,h17,peek);ddCache.set(k,d)}return d};
+  // chance of each card you draw next, given that the face-down card is still unseen
+  function draws(shoe){
+    let N=0;for(let v=1;v<=10;v++)N+=shoe[v];
+    const H=N-(x?shoe[x]:0),p=[0];
+    for(let v=1;v<=10;v++){const ph=v===x?0:shoe[v]/H;p.push(Math.max(0,(shoe[v]-ph)/(N-1)))}
+    return p;
+  }
+  function best(hard,ace,shoe){
+    const t=handTotal(hard,ace);if(t>21)return -1;
+    const k=key(shoe)+'|'+hard+(ace?'a':'');let r=bestCache.get(k);if(r!==undefined)return r;
+    r=standEV(t,dd(shoe));
+    if(t<21){const h=hitEV(hard,ace,shoe);if(h>r)r=h}
+    bestCache.set(k,r);return r;
+  }
+  function hitEV(hard,ace,shoe){
+    const p=draws(shoe);let ev=0;
+    for(let v=1;v<=10;v++){if(!p[v])continue;shoe[v]--;ev+=p[v]*best(hard+v,ace||v===1,shoe);shoe[v]++}
+    return ev;
+  }
+  function doubleEV(hard,ace,shoe){
+    const p=draws(shoe);let ev=0;
+    for(let v=1;v<=10;v++){if(!p[v])continue;shoe[v]--;ev+=p[v]*2*standEV(handTotal(hard+v,ace||v===1),dd(shoe));shoe[v]++}
+    return ev;
+  }
+  const hard=cards.reduce((a,b)=>a+b,0),ace=cards.includes(1),t=handTotal(hard,ace),two=cards.length===2;
+  const res={dealer:dd(base)};
+  res.S=standEV(t,res.dealer);
+  if(t<21)res.H=hitEV(hard,ace,base);
+  if(two&&(!opts.split||R.das)&&t<21)res.D=doubleEV(hard,ace,base);
+  if(two&&R.sur&&!opts.split)res.R=peek?-0.5:-0.5*(1-res.dealer[6])-res.dealer[6];
+  if(two&&cards[0]===cards[1]){
+    // One split hand played out exactly (the other split card stays out of the shoe), times two.
+    // Re-splitting isn't modelled; split aces get one card each.
+    const P=cards[0],sh=base,p=draws(sh);let one=0;
+    for(let v=1;v<=10;v++){if(!p[v])continue;sh[v]--;
+      const hh=P+v,aa=P===1||v===1,tt=handTotal(hh,aa);
+      let e;
+      if(P===1)e=standEV(tt,dd(sh));
+      else{e=best(hh,aa,sh);if(R.das&&tt<21){const dv=doubleEV(hh,aa,sh);if(dv>e)e=dv}}
+      one+=p[v]*e;sh[v]++}
+    res.P=2*one;
+  }
+  if(obo){
+    // No hole card, original bet only: same as a peek game, except a dealer blackjack (no
+    // decision of yours changes it) costs exactly one bet. Re-weight every option.
+    let N=0;for(let v=1;v<=10;v++)N+=base[v];
+    const pbj=up===1?base[10]/N:up===10?base[1]/N:0;
+    for(const a of ['S','H','D','P','R'])if(res[a]!==undefined)res[a]=-pbj+(1-pbj)*res[a];
+    res.dealer=res.dealer.map((q,i)=>i===6?pbj:q*(1-pbj));
+  }
+  return res;
+}
+
+const NAMES={H:'Hit',S:'Stand',D:'Double',P:'Split',R:'Surrender'};
+const COLORS={H:'#c8102e',S:'#1d3557',D:'#0b7a4b',P:'#0a6c94',R:'#7a1f5c'};
+
+function resolve(code,cards,R,split){
+  const two=cards.length===2&&(!split||R.das),sur=R.sur&&cards.length===2&&!split;
+  const m={D:['D','H'],Ds:['D','S'],Rh:['R','H'],Rs:['R','S'],Rp:['R','P']}[code];
+  if(!m)return{act:code};
+  const ok=m[0]==='D'?two:sur;
+  return ok?{act:m[0],alt:m[1]}:{act:m[1]};
+}
+
+function cardHTML(c,i,who){
+  const s=c.s||DEF[(i+(who==='d'?1:0))%4],red=s==='♥'||s==='♦';
+  const sel=st.edit&&st.edit.who===who&&st.edit.i===i;
+  return `<button class="c${red?' r':''}${c.low?' low':''}${sel?' sel':''}" data-who="${who}" data-i="${i}" aria-label="Change ${c.r}${c.low?', unsure':''}"><span class="t">${c.r}<small>${s}</small></span><span class="m">${s}</span></button>`;
+}
+
+function render(){
+  $('dCards').innerHTML=st.d.length?st.d.map((c,i)=>cardHTML(c,i,'d')).join(''):'<span class="empty">Tap here, then a card below</span>';
+  $('yCards').innerHTML=st.y.length?st.y.map((c,i)=>cardHTML(c,i,'y')).join(''):'<span class="empty">Tap here, then your cards below</span>';
+  $('zDealer').classList.toggle('on',!st.edit&&st.target==='d');$('zYou').classList.toggle('on',!st.edit&&st.target==='y');
+  $('tDealer').classList.toggle('on',st.target==='d');$('tYou').classList.toggle('on',st.target==='y');
+  $('dTot').textContent=st.d.length?(st.d[0].r==='A'?'Ace':FACE[st.d[0].r]?'10':st.d[0].r):'';
+  const yt=total(st.y);
+  $('yTot').textContent=st.y.length?(yt.soft?'Soft ':'')+yt.t:'';
+  $('editBar').hidden=!st.edit;
+  if(st.edit)$('editTxt').textContent=`Pick the right rank for ${st.edit.who==='d'?"the dealer's card":'your card'}`;
+  verdict();chart();rulesSum();
+}
+function rulesSum(){
+  const R=st.rules;
+  $('rSum').textContent=[R.decks+(R.decks===1?' deck':' decks'),R.h17?'dealer hits soft 17':'dealer stands on soft 17',R.das?'double after split':'no double after split',R.sur?'surrender':'no surrender',R.bj<1.5?'blackjack pays 6:5':'blackjack pays 3:2',R.peek===1?'dealer checks for blackjack':R.peek===2?'no hole card, original bet only':'no hole card, all bets lost'].join(' · ');
+}
+
+let prevAdv='';
+// Calculated advice for the hand on screen, cached per hand and rules.
+const evCache=new Map();
+function calc(up){
+  const cv=c=>{const x=val(c);return x===11?1:x};
+  const cards=st.y.map(cv),u=up===11?1:up,extra=st.queue.map(cv);
+  const key=[cards,u,extra,st.split,JSON.stringify(st.rules)].join('|');
+  if(!evCache.has(key)){if(evCache.size>200)evCache.clear();evCache.set(key,evaluate(cards,u,st.rules,{split:st.split,extra}))}
+  return evCache.get(key);
+}
+function verdict(){
+  st.adv='';st.lastAct='';$('evs').innerHTML='';verdict2();
+  $('splitBtn').hidden=st.lastAct!=='P';
+  $('nextBtn').textContent=st.queue.length&&st.lastAct!=='P'?`Next split hand (${st.queue.length} left)`:'';
+  if(st.adv!==prevAdv){prevAdv=st.adv;$('dbl').checked=st.adv==='Double'}
+}
+function verdict2(){
+  const w=$('vWord'),s=$('vSub'),n=$('vNote');
+  const notes=st.warn?[st.warn]:[];
+  n.classList.toggle('warn',!!st.warn);
+  const show=()=>{n.textContent=notes.join(' ')};
+  const up=st.d.length?val(st.d[0]):0;
+  const {t,soft}=total(st.y);
+  w.style.color='#16130f';
+  if(!up||st.y.length<2){
+    w.textContent='Waiting';
+    s.textContent=!up?"Add the dealer's upcard and your two cards.":st.split?'Tap the card dealt to this split hand'+(st.queue.length?` (${st.queue.length} more to play after this).`:'.'):'Add your cards (at least two).';
+    if(up===11)notes.push("Dealer shows an ace: don't take insurance or even money.");
+    return show();
+  }
+  const handNo=st.split?` (split hand${st.queue.length?', '+st.queue.length+' more to play':''})`:'';
+  if(t>21){w.textContent='Bust';s.textContent=`Your total is ${t}${handNo}.`;return show()}
+  if(st.split&&st.y[0].r==='A'&&st.y.length===2&&st.splitAces){w.textContent='Stand';w.style.color=COLORS.S;st.adv='Stand';s.textContent='Split aces get one card each in most games'+handNo+'.';return show()}
+  if(t===21&&st.y.length===2&&!st.split){w.textContent='Blackjack';w.style.color=COLORS.D;s.textContent='Nothing to decide. Start a new hand.';if(up===11)notes.push("Don't take even money.");return show()}
+  const chartAct=resolve(decide(st.y,up,st.rules),st.y,st.rules,st.split).act;
+  let r={act:chartAct},ev=null;
+  try{ev=calc(up);}catch(e){ev=null}
+  if(ev){
+    const opts=Object.keys(NAMES).filter(a=>ev[a]!==undefined).sort((a,b)=>ev[b]-ev[a]);
+    r={act:opts[0]};
+    if(r.act==='D'||r.act==='R'){const rest=opts.filter(a=>a!=='D'&&a!=='R');r.alt=rest[0]}
+    const bet=parseFloat($('bet').value)||10,mx=Math.max(...opts.map(a=>Math.abs(ev[a])),0.01);
+    const money=x=>{const v=x*bet;return (v>=0.005?'+':v<=-0.005?'−':'')+'R'+Math.abs(v).toFixed(2)};
+    $('evs').innerHTML=`<div class="evh">Average result per R${esc(String(bet))} bet</div>`+opts.map((a,i)=>{const x=ev[a],wd=Math.abs(x)/mx*50;
+      return `<div class="ev${i?'':' top'}"><span>${NAMES[a]}</span><span class="bar"><i style="${x>=0?'left':'right'}:50%;width:${wd.toFixed(1)}%;background:${x>=0?'#0b7a4b':'#c8102e'}"></i></span><span class="n">${money(x)}</span></div>`}).join('');
+    const gap=opts.length>1?ev[opts[0]]-ev[opts[1]]:1;
+    if(gap<0.01)notes.push(`Close call: ${NAMES[opts[0]].toLowerCase()} and ${NAMES[opts[1]].toLowerCase()} are almost equal, so either is fine.`);
+    else if(chartAct!==r.act&&ev[chartAct]!==undefined)notes.push(`The standard chart says ${NAMES[chartAct].toLowerCase()}, but with these exact cards ${NAMES[r.act].toLowerCase()} is better.`);
+    notes.push(`The dealer busts about ${Math.round(ev.dealer[5]*100)}% of the time from here.`);
+  }
+  w.textContent=NAMES[r.act];w.style.color=COLORS[r.act];st.adv=NAMES[r.act];
+  const pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
+  const kind=pair?(st.y[0].r==='A'?'Pair of aces':val(st.y[0])===10?(st.y[0].r===st.y[1].r?`Pair of ${st.y[0].r}s`:'Two tens')+' (20)':`Pair of ${st.y[0].r}s`):(soft?'Soft ':'Hard ')+t;
+  s.innerHTML=`<b>${kind}</b> against a dealer <b>${say(st.d[0].r)}</b>${handNo}`;st.lastAct=r.act;
+  if(r.alt)notes.push(`If the game doesn't let you ${NAMES[r.act].toLowerCase()} here, ${NAMES[r.alt].toLowerCase()}.`);
+  if(r.act==='H')notes.push('Tap the card you get for your next move.');
+  if(up===11)notes.push("Don't take insurance or even money.");
+  show();
+}
+
+function chart(){
+  const ups=[2,3,4,5,6,7,8,9,10,11],R=st.rules;
+  const up=st.d.length?val(st.d[0]):0;
+  const yt=total(st.y),pair=st.y.length===2&&val(st.y[0])===val(st.y[1]);
+  const rows=[];
+  const cell=(code,isCur)=>{const k=code[0]==='R'?'R':code;return `<td class="${k}${isCur?' cur':''}">${k}</td>`};
+  const hd=`<tr><th></th>${ups.map(u=>`<th>${u===11?'A':u}</th>`).join('')}</tr>`;
+  rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:6px">Hard totals</th></tr>`,hd);
+  const hardHand={5:['2','3'],6:['2','4'],7:['2','5'],8:['2','6'],9:['2','7'],10:['2','8'],11:['2','9'],12:['10','2'],13:['10','3'],14:['10','4'],15:['10','5'],16:['10','6'],17:['10','7']};
+  for(let t=5;t<=17;t++){const curRow=st.y.length>=2&&!pair&&!yt.soft&&(yt.t===t||(t===17&&yt.t>17)||(t===5&&yt.t<5));
+    rows.push(`<tr><th>${t===17?'17+':t}</th>${ups.map(u=>cell(decide(hardHand[t],u,R),curRow&&u===up)).join('')}</tr>`)}
+  rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:10px">Soft totals</th></tr>`,hd);
+  for(let x=2;x<=9;x++){const curRow=st.y.length>=2&&!pair&&yt.soft&&yt.t===11+x;
+    rows.push(`<tr><th>A,${x}</th>${ups.map(u=>cell(decide(['A',''+x],u,R),curRow&&u===up)).join('')}</tr>`)}
+  rows.push(`<tr><th colspan="11" style="text-align:left;padding-top:10px">Pairs</th></tr>`,hd);
+  for(const p of ['A','10','9','8','7','6','5','4','3','2']){const curRow=pair&&val(st.y[0])===val(p);
+    rows.push(`<tr><th>${p},${p}</th>${ups.map(u=>cell(decide([p,p],u,R),curRow&&u===up)).join('')}</tr>`)}
+  $('chart').innerHTML=rows.join('');
+}
+
+function add(r){
+  st.warn='';
+  if(st.edit){$('status').textContent='';const h=st[st.edit.who],c=h[st.edit.i];if(c){c.r=r;c.low=false}st.edit=null}
+  else if(st.target==='d'){st.d=[{r}];st.target='y'}
+  else st.y.push({r});
+  render();
+}
+
+$('keys').innerHTML=RANKS.map(r=>`<button class="k${FACE[r]?' f':''}" data-r="${r}">${r}</button>`).join('')+'<button class="k u" id="undoKey" aria-label="Undo last card">Undo</button>';
+$('undoKey').onclick=()=>{buzz();$('undoBtn').click()};
+const buzz=()=>{try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}};
+$('keys').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){buzz();add(b.dataset.r)}});
+// Keyboard: A, 2-9, 0/T/J/Q/K for ten, Backspace undo, N new hand, D/Y choose where the next card goes.
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
+  const k=e.key.toUpperCase();
+  const r=k==='A'||k==='1'?'A':/^[2-9]$/.test(k)?k:k==='0'||k==='T'?'10':FACE[k]?k:null;
+  if(r){e.preventDefault();add(r)}
+  else if(k==='BACKSPACE'){e.preventDefault();$('undoBtn').click()}
+  else if(k==='N')$('newBtn').click();
+  else if(k==='D')setT('d');else if(k==='Y')setT('y');
+});
+const setT=t=>{st.target=t;st.edit=null;render()};
+$('tDealer').onclick=()=>setT('d');$('tYou').onclick=()=>setT('y');
+for(const [z,who] of [['zDealer','d'],['zYou','y']])
+  $(z).addEventListener('click',e=>{const c=e.target.closest('.c');if(c){st.edit={who,i:+c.dataset.i};render()}else setT(who)});
+$('rmBtn').onclick=()=>{if(st.edit){st[st.edit.who].splice(st.edit.i,1);st.target=st.edit.who;st.edit=null;st.warn=''}render()};
+$('cancelBtn').onclick=()=>{st.edit=null;render()};
+$('splitBtn').onclick=()=>{const c=st.y[1];st.splitAces=st.y[0].r==='A';st.y=[st.y[0]];st.queue.push(c);st.split=true;st.target='y';st.edit=null;st.warn='';buzz();render()};
+const nextHand=()=>{st.y=[st.queue.shift()];st.target='y';st.edit=null;st.warn='';render()};
+$('nextBtn').onclick=nextHand;
+$('newBtn').onclick=()=>{st.queue=[];st.split=false;st.splitAces=false;st.d=[];st.y=[];st.target='d';st.edit=null;st.warn='';$('status').textContent='';render()};
+$('clrYou').onclick=()=>{st.y=[];st.target='y';st.edit=null;st.warn='';render()};
+$('undoBtn').onclick=()=>{st.edit=null;st.warn='';if(st.y.length)st.y.pop();else st.d.pop();render()};
+
+const ruleIds={rDecks:'decks',rH17:'h17',rDAS:'das',rSur:'sur',rBJ:'bj',rPeek:'peek'};
+for(const [id,k] of Object.entries(ruleIds)){
+  $(id).value=String(st.rules[k]);
+  $(id).onchange=()=>{st.rules[k]=+$(id).value;try{localStorage.setItem('bj-rules',JSON.stringify(st.rules))}catch(e){}render()};
+}
+
+// Camera scan: phone camera via file input, cards read by Claude, then cross-checked.
+let sample=null;
+const norm=r=>{r=String(r||'').toUpperCase().trim();if(r==='T'||r==='10')return '10';if(r==='JACK')return 'J';if(r==='QUEEN')return 'Q';if(r==='KING')return 'K';if(FACE[r])return r;if(r==='A'||r==='ACE')return 'A';return /^[2-9]$/.test(r)?r:null};
+
+async function shrink(file){
+  const bmp=await createImageBitmap(file);
+  const k=Math.min(1,2048/Math.max(bmp.width,bmp.height));
+  const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);
+  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);
+  return await new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
+}
+
+const PROMPT=`This image is either a screenshot of an online blackjack game or a photo taken with a phone pointed at a screen showing one. Read the cards with great care.
+Read each card from its corner index (rank and suit symbol), and use the number of suit pips in the middle to confirm number cards. Common mistakes to avoid: 6 vs 9 (check which way up the card is), 3 vs 8, 5 vs 6, 7 vs 1, 10 vs J/Q/K, overlapping cards hiding each other, and cards blurred by moire or glare.
+- "dealer": the dealer's face-up cards, usually at the top of the table. Skip face-down cards.
+- "player": the cards of the player's hand, usually at the bottom. If there are several hands after a split, give only the active or highlighted one.
+- "dealer_total_shown" and "player_total_shown": the hand totals the game prints next to the hands, exactly as written (for example "7/17" or "16"), or "" if none is shown.
+For each card give "rank" (A, 2-10, J, Q, K), "suit" (S, H, D, C, or "" if unclear) and "sure" (false if you have any doubt about the rank).
+Reply with JSON only, no other text:
+{"dealer":[{"rank":"","suit":"","sure":true}],"player":[{"rank":"","suit":"","sure":true}],"dealer_total_shown":"","player_total_shown":"","note":""}
+If the cards can't be read (no game visible, heavy blur or glare), return empty arrays and say why in "note".`;
+
+async function read(img,extra){
+  const q=PROMPT+(extra||''),o={images:[img],modelTier:'complex'};
+  try{return await sample.json(q,o)}
+  catch(e){if(e&&e.code)throw e;const r=await sample(q,o);return JSON.parse((r.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
+}
+const toCards=a=>(Array.isArray(a)?a:[]).map(x=>{const o=typeof x==='string'?{rank:x}:(x||{});const r=norm(o.rank);
+  return r?{r,s:SUIT[String(o.suit||'').toUpperCase().charAt(0)]||null,low:o.sure===false}:null}).filter(Boolean);
+// A shown total like "7/17" matches if it lists the hard or soft total of the cards read.
+function totalOk(cards,shown){
+  const nums=(String(shown||'').match(/\d+/g)||[]).map(Number);
+  if(!nums.length||!cards.length)return true;
+  const t=total(cards);return nums.includes(t.t)||nums.includes(t.raw);
+}
+function check(out){
+  out=out||{};
+  const d=toCards(out.dealer).slice(0,1),y=toCards(out.player),issues=[];
+  if(!totalOk(y,out.player_total_shown))issues.push(`the game shows your total as ${out.player_total_shown} but the cards read add to ${total(y).t}`);
+  if(!totalOk(d,out.dealer_total_shown))issues.push(`the game shows the dealer's total as ${out.dealer_total_shown} but the card read is ${d[0].r}`);
+  return{d,y,issues,unsure:[...d,...y].some(c=>c.low),note:String(out.note||'')};
+}
+const list=a=>a.map(c=>c.r).join(' + ')||'none';
+
+$('scanBtn').onclick=()=>$('cam').click();
+$('shotBtn').onclick=()=>$('shot').click();
+for(const id of ['cam','shot'])$(id).onchange=()=>{const f=$(id).files[0];$(id).value='';if(f)scan(f)};
+async function scan(f){
+  if(!sample)return;
+  const btn=$('scanBtn'),stt=$('status');
+  btn.disabled=$('shotBtn').disabled=true;stt.textContent='Reading the cards…';
+  try{
+    const img=await shrink(f);
+    let r=check(await read(img));
+    if(!r.d.length&&!r.y.length){stt.textContent="Couldn't read the cards"+(r.note?': '+r.note:'.')+' Try again with less glare, or tap them in.';return}
+    if(r.issues.length||r.unsure){
+      stt.textContent='Double-checking the cards…';
+      const why=r.issues.length?`However, ${r.issues.join(', and ')}, so at least one card is probably misread.`:'Some cards were uncertain.';
+      const r2=check(await read(img,`\n\nA first reading gave: dealer ${list(r.d)}; player ${list(r.y)}. ${why} Look again closely at every card, card by card, and give your corrected answer in the same JSON format.`));
+      if(r2.d.length||r2.y.length)r=r2;
+    }
+    if(r.d.length)st.d=r.d;if(r.y.length)st.y=r.y;
+    if(r.issues.length)for(const c of (r.issues.some(x=>x.includes('your'))?st.y:[]))c.low=true;
+    st.warn=r.issues.length?`Check the cards: ${r.issues.join('; ')}. Tap a card to fix it.`:r.unsure?'Check the cards marked ? before you act. Tap a card to fix it.':'';
+    st.target=st.d.length?'y':'d';st.edit=null;render();
+    stt.textContent=`Read: dealer ${st.d[0]?st.d[0].r:'?'}, you ${list(st.y)}.`+(r.note?' '+r.note:'');
+  }catch(e){
+    stt.textContent=e&&e.code==='rate_limited'?'Too many scans in a row. Wait a minute or tap the cards in.':e&&e.code==='not_granted'?'Card reading is turned off for this page. Tap the cards in instead.':"Couldn't read the photo. Tap the cards in instead.";
+    if(e&&e.code==='not_granted'){$('scanRow').hidden=true;$('tips').hidden=true}
+  }finally{btn.disabled=$('shotBtn').disabled=false}
+}
+
+// Table rules from screenshots of the game's rules or help page.
+const RPROMPT=`These images are screenshots or photos of an online blackjack game's rules, help or info page (there may be several pages). Find these table rules:
+- "decks": the number of decks used (a number), or null if not stated.
+- "dealer_hits_soft_17": true if the dealer hits soft 17, false if the dealer stands on all 17s (including soft 17), null if not stated.
+- "double_after_split": true if you may double after splitting, false if not, null if not stated.
+- "surrender": true if (late) surrender is offered, false if it says there is no surrender, null if not stated.
+- "blackjack_pays": "3:2" or "6:5" as stated, or null.
+- "original_bet_only": only when there is no hole card: true if the rules say you lose only your original bet (doubles and splits are returned) when the dealer gets blackjack, false if they say all bets are lost, null if not stated.
+- "dealer_peeks": true if the dealer checks (peeks) for blackjack before players act when showing an ace or ten; false if there is no hole card (the dealer takes the second card after players act) or the rules say doubled or split bets are lost to a dealer blackjack; null if not stated.
+Only report what the text actually says; don't assume typical rules.
+Reply with JSON only: {"game":"name of the game if shown","decks":null,"dealer_hits_soft_17":null,"double_after_split":null,"surrender":null,"blackjack_pays":null,"dealer_peeks":null,"original_bet_only":null,"note":"one short sentence about anything unusual, else empty"}`;
+$('rulesBtn').onclick=()=>$('rulesShot').click();
+$('rulesShot').onchange=async()=>{
+  const fs=[...$('rulesShot').files].slice(0,4);$('rulesShot').value='';if(!fs.length||!sample)return;
+  const btn=$('rulesBtn'),out=$('rStatus');btn.disabled=true;out.textContent='Reading the rules…';
+  try{
+    const imgs=[];for(const f of fs)imgs.push(await shrink(f));
+    const o={images:imgs,modelTier:'complex'};
+    let r;try{r=await sample.json(RPROMPT,o)}catch(e){if(e&&e.code)throw e;const t=await sample(RPROMPT,o);r=JSON.parse((t.text.match(/\{[\s\S]*\}/)||['{}'])[0])}
+    r=r||{};const set=[],miss=[];
+    const put=(id,v,label)=>{if(v===null||v===undefined){miss.push(label);return}$(id).value=String(v);$(id).onchange();set.push(label+': '+$(id).selectedOptions[0].textContent)};
+    const dk=Number(r.decks);put('rDecks',dk>0?(dk>=8?8:dk>=5?6:dk>=3?4:dk):null,'decks');
+    put('rH17',typeof r.dealer_hits_soft_17==='boolean'?+r.dealer_hits_soft_17:null,'soft 17');
+    put('rDAS',typeof r.double_after_split==='boolean'?+r.double_after_split:null,'double after split');
+    put('rSur',typeof r.surrender==='boolean'?+r.surrender:null,'surrender');
+    put('rPeek',r.dealer_peeks===true?1:r.dealer_peeks===false?(r.original_bet_only===true?2:0):null,'dealer checks for blackjack');
+    const bj=String(r.blackjack_pays||'');put('rBJ',bj.includes('6')?1.2:bj.includes('3')?1.5:null,'blackjack payout');
+    out.textContent=(r.game?String(r.game)+'. ':'')+(set.length?'Set '+set.join(', ')+'.':'No rules found in that image.')+(miss.length&&set.length?' Not stated, so left as they were: '+miss.join(', ')+'.':'')+(r.note?' '+String(r.note):'')+(r.dealer_peeks===false&&typeof r.original_bet_only!=='boolean'?" It didn't say whether a dealer blackjack takes your doubles and splits, so check that and pick the matching no-hole-card option.":'')+(bj.includes('6')?' This table pays 6 to 5 for blackjack, which costs you far more than good play saves; a 3 to 2 table is better.':'');
+  }catch(e){out.textContent=e&&e.code==='rate_limited'?'Too many reads in a row. Wait a minute and try again.':"Couldn't read the rules. Set them by hand above."}
+  finally{btn.disabled=false}
+};
+
+(async()=>{try{
+  const s=await window.claude?.use?.('sample');if(!s)return;
+  const lim=await s.limits?.();if(lim&&!lim.images)return;
+  sample=s;$('scanRow').hidden=false;$('tips').hidden=false;$('rulesBtn').hidden=false;
+}catch(e){}})();
+
+// Results: one private db document per hand (data/users/<id>), or this device only if db is unavailable.
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>(n>0?'+':n<0?'−':'')+'R'+Math.abs(n).toLocaleString('en-ZA',{maximumFractionDigits:2});
+const OUT={win:'Won',bj:'Blackjack',push:'Push',loss:'Lost',sur:'Surrendered'};
+let hands=[],range='today',store=null,lastId=null,shown=[];
+const note=t=>{$('storeNote').textContent=t};
+try{const b=localStorage.getItem('bj-bet');if(b)$('bet').value=b}catch(e){}
+$('bet').onchange=()=>{try{localStorage.setItem('bj-bet',$('bet').value)}catch(e){}};
+$('bet').addEventListener('input',()=>verdict());
+
+const local={
+  load(){try{return JSON.parse(localStorage.getItem('bj-hands')||'[]')}catch(e){return []}},
+  save(a){try{localStorage.setItem('bj-hands',JSON.stringify(a))}catch(e){}},
+  async add(r){const a=this.load();r=Object.assign({id:'h'+Date.now()+Math.random().toString(36).slice(2,6)},r);a.unshift(r);this.save(a);this.cb(a);return r.id},
+  async del(id){const a=this.load().filter(h=>h.id!==id);this.save(a);this.cb(a)},
+  sub(cb){this.cb=cb;cb(this.load())}
+};
+function dbStore(db,uid){
+  const coll=db.collection('data/users/'+uid);
+  return{
+    async add(r){const ref=coll.doc();await ref.set(r);return ref.id},
+    async del(id){await coll.doc(id).delete()},
+    sub(cb){
+      const timer=setTimeout(()=>note("Your results can't be reached right now. They'll appear when the connection returns."),10000);
+      coll.orderBy('at','desc').limit(1000).onSnapshot(s=>{
+        if(!s.metadata.fromCache){clearTimeout(timer);note('Saved to your Claude account and private to you. Each hand you record appears on any device you open this page on.')}
+        cb(s.docs.map(d=>Object.assign({},d.data(),{id:d.id})));
+      },()=>{clearTimeout(timer);note("Your results couldn't be loaded. Reopen the page to try again.")});
+    }
+  };
+}
+
+let tt;
+function toast(t,err){$('toastTxt').textContent=t;$('toastUndo').hidden=!!err;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>{$('toast').hidden=true},7000)}
+$('toastUndo').onclick=async()=>{const id=lastId;lastId=null;$('toast').hidden=true;if(id&&store)try{await store.del(id)}catch(e){}};
+
+$('outs').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-o]');if(!b||!store)return;
+  const o=b.dataset.o,bet=Math.max(0,parseFloat($('bet').value)||0),dbl=$('dbl').checked&&(o==='win'||o==='loss');
+  const net=o==='win'?bet*(dbl?2:1):o==='bj'?bet*(st.rules.bj||1.5):o==='loss'?-bet*(dbl?2:1):o==='sur'?-bet/2:0;
+  const rec={at:Date.now(),outcome:o,bet,doubled:dbl,net:Math.round(net*100)/100,dealer:st.d[0]?st.d[0].r:'',cards:st.y.map(c=>c.r).join(' '),advice:st.adv||''};
+  b.disabled=true;
+  try{lastId=await store.add(rec);toast(`Saved: ${OUT[o]}, ${fmt(rec.net)}`);if(st.queue.length)nextHand();else $('newBtn').click()}
+  catch(err){toast(err&&err.code==='quota_exceeded'?'Storage is full. Delete some old hands to save new ones.':"Couldn't save that hand. Try again.",true)}
+  finally{b.disabled=false}
+});
+$('hist').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(b&&store)try{await store.del(b.dataset.del)}catch(err){toast("Couldn't delete that hand.",true)}});
+$('range').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(!b)return;range=b.dataset.r;for(const x of $('range').children)x.classList.toggle('on',x===b);stats()});
+
+function stats(){
+  const today=new Date().toDateString();
+  shown=(range==='today'?hands.filter(h=>new Date(h.at).toDateString()===today):hands).slice().sort((a,b)=>a.at-b.at);
+  let w=0,p=0,l=0,net=0;
+  for(const h of shown){const o=h.outcome;if(o==='win'||o==='bj')w++;else if(o==='push')p++;else l++;net+=+h.net||0}
+  $('fNet').textContent=fmt(net);$('fNet').className=net>0?'pos':net<0?'neg':'';
+  $('fHands').textContent=shown.length;$('fWPL').textContent=`${w} · ${p} · ${l}`;
+  $('fRate').textContent=w+l?Math.round(100*w/(w+l))+'%':'–';
+  drawSpark();
+  const recent=shown.slice(-15).reverse();
+  $('hist').innerHTML=recent.length?recent.map(h=>{const n=+h.net||0;
+    return `<li><span class="ho">${esc(OUT[h.outcome]||h.outcome)}${h.doubled?' (doubled)':''}</span><span class="hc">${h.cards?esc(h.cards)+' vs '+esc(h.dealer||'?'):'No cards entered'}${h.advice?' · advice: '+esc(h.advice):''}</span><b class="${n>0?'pos':n<0?'neg':''}">${esc(fmt(n))}</b><button data-del="${esc(h.id)}" aria-label="Delete this hand">×</button></li>`}).join('')
+    :`<li class="none">No hands recorded ${range==='today'?'today':'yet'}. After each hand, tap how it ended.</li>`;
+}
+function drawSpark(){
+  const svg=$('spark'),W=svg.clientWidth||300,H=90;
+  if(shown.length<2){svg.innerHTML='';svg.style.display='none';return}
+  svg.style.display='';svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  let c=0;const pts=[0,...shown.map(h=>c+=(+h.net||0))];
+  const mn=Math.min(0,...pts),mx=Math.max(0,...pts),rg=mx-mn||1;
+  const x=i=>4+i*(W-8)/(pts.length-1),y=v=>8+(mx-v)*(H-16)/rg,z=y(0);
+  svg.innerHTML=`<line x1="0" x2="${W}" y1="${z}" y2="${z}" stroke="var(--dim)" stroke-dasharray="3 4"/><text x="4" y="${z>H/2?z-6:z+16}" fill="var(--dim)" font-size="13">Break-even</text><polyline fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/>`;
+}
+const sparkRO=new ResizeObserver(drawSpark);sparkRO.observe($('spark'));
+
+(async()=>{
+  let s=null;
+  try{if(window.claude?.use){const [db,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);const uid=db&&u?await u.id():null;if(uid)s=dbStore(db,uid)}}catch(e){}
+  if(!s){s=local;note('Saved on this device only.')}
+  store=s;$('outs').classList.remove('off');s.sub(a=>{hands=a;stats()});
+})();
+
+
+render();
+stats();
+}
+</script>
+</body>
+</html>
